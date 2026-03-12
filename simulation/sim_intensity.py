@@ -17,6 +17,8 @@ class SimulationParameters:
     n_blinkers_av: int = None
     ### Constant in the PLQY function
     quencher_strength: float = ...
+    max_envelope_amplitude: float = 0.0   # 0 = disabled
+    envelope_type: np.ndarray = ...
     
     
 from scipy import signal
@@ -57,7 +59,7 @@ def simulate_intensity(parameters: SimulationParameters, base_intensity: np.ndar
         ## Intensity array for all frames and particles, initially filled with a random number < 1
         blinkers = (np.random.random((parameters.n_particles, max_blinker_count, parameters.n_frames)) <= transition_prob) * 1 
 
-        ## Initial 50/50 chance of starting off as ON or OFF
+        ## Initial 50/50 chance of starting off as ON or OFF ==> This consider both switching rate to be equal
         blinkers[:, :, 0] = ((np.random.random((parameters.n_particles, max_blinker_count)) > 0.5 ) * 1).astype(dtype=np.uint32)    
 
         if not base_intensity is None:
@@ -76,6 +78,16 @@ def simulate_intensity(parameters: SimulationParameters, base_intensity: np.ndar
         # cumsum:
         # for i in range(1, parameters.n_frames):
         #     intensity[:, i] += intensity[:, i - 1]  
+
+        # Multiplicative envelope per grain (bleaching or enhancement)
+        # envelope_type: -1 = bleaching, 0 = none, 1 = enhancement, per particle
+        t = np.arange(parameters.n_frames) / parameters.n_frames  # normalized time 0→1
+        envelope_A = np.random.uniform(0, parameters.max_envelope_amplitude, parameters.n_particles)
+        envelope_tau = np.random.uniform(0.1, 1.0, parameters.n_particles)  # in normalized time units
+        envelope_sign = np.where(parameters.envelope_type == 1, 1, -1)[:, None]  # (n_particles, 1)
+        envelope = 1 + envelope_sign * envelope_A[:, None] * (1 - np.exp(-t[None, :] / envelope_tau[:, None]))
+        
+       
         
         ## Convert blinker ON/OFF array that contains only 0, 1 to actual counts
         ## In this representation:
@@ -83,5 +95,5 @@ def simulate_intensity(parameters: SimulationParameters, base_intensity: np.ndar
         ## 1: means thats the trap is   OFF and more PL counts will be produced
         active_blinkers = np.sum(blinkers, axis=1)
         intensity = I0.repeat(parameters.n_frames).reshape((parameters.n_particles, parameters.n_frames)) / (1 + parameters.quencher_strength * active_blinkers)
-
+        intensity = intensity * envelope
         return np.astype(intensity, np.float32)

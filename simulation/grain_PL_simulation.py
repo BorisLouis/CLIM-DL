@@ -170,7 +170,12 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
     min_noise = sim_options.min_noise
     max_noise = sim_options.max_noise
     sample_rate = sim_options.sample_rate
-    
+
+
+
+    sim_params.envelope_type = envelope_types
+    sim_params.max_envelope_amplitude = 0.3
+        
     min_blinker_transition = sim_options.min_blinker_transition
     max_blinker_transition = sim_options.max_blinker_transition
     
@@ -210,6 +215,18 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
     blinker_strength = float(min_blinker_strength + random_nums[5] * (max_blinker_strength - min_blinker_strength))
     blinkers_average = int(min_blinkers_av + random_nums[6] * (max_blinkers_av - min_blinkers_av))
     seconds = int(sim_options.min_seconds + random_nums[7] * (sim_options.max_seconds - sim_options.min_seconds))
+
+
+    # Sample-level: pick one effect type for the whole video
+    effect = np.random.choice([-1, 0, 0, 0, 0, 1])  # ~40% no effect, ~30% bleach, ~30% enhance
+
+    if effect == 0:
+        envelope_types = np.zeros(n_grains, dtype=int)
+    else:
+        # Only a fraction of grains are affected
+        affected = np.random.random(n_grains) < 0.6  # ~60% of grains affected
+        envelope_types = np.where(affected, effect, 0)
+        
 
     n_frames = int(sample_rate * seconds)
     sim_params = SimulationParameters()
