@@ -9,7 +9,6 @@ class SimulationParameters:
     sd_counts = ...
     int_mod = ...
     sd_int_mod  = ...
-    base_prob = ...
     sd_prob   = ...
     n_particles = ...
     n_frames: int = ...
@@ -19,7 +18,8 @@ class SimulationParameters:
     quencher_strength: float = ...
     max_envelope_amplitude: float = 0.0   # 0 = disabled
     envelope_type: np.ndarray = ...
-    
+    p_on_to_off: float = ...   # probability trap deactivates (ON → OFF, stops quenching)
+    p_off_to_on: float = ...   # probability trap activates (OFF → ON, starts quenching)
     
 from scipy import signal
 
@@ -54,13 +54,28 @@ def simulate_intensity(parameters: SimulationParameters, base_intensity: np.ndar
         else:
             max_blinker_count = parameters.n_blinkers    
 
-        transition_prob = parameters.base_prob 
-        
-        ## Intensity array for all frames and particles, initially filled with a random number < 1
-        blinkers = (np.random.random((parameters.n_particles, max_blinker_count, parameters.n_frames)) <= transition_prob) * 1 
+        #transition_prob = parameters.base_prob 
+        ### Intensity array for all frames and particles, initially filled with a random number < 1
+        #blinkers = (np.random.random((parameters.n_particles, max_blinker_count, parameters.n_frames)) <= transition_prob) * 1 
 
         ## Initial 50/50 chance of starting off as ON or OFF ==> This consider both switching rate to be equal
-        blinkers[:, :, 0] = ((np.random.random((parameters.n_particles, max_blinker_count)) > 0.5 ) * 1).astype(dtype=np.uint32)    
+        #blinkers[:, :, 0] = ((np.random.random((parameters.n_particles, max_blinker_count)) > 0.5 ) * 1).astype(dtype=np.uint32)    
+        
+        p_on  = parameters.p_on_to_off   # trap deactivates
+        p_off = parameters.p_off_to_on   # trap activates
+
+        # Initial state drawn from equilibrium distribution
+        p_active_eq = p_off / (p_on + p_off)
+        blinkers = np.zeros((parameters.n_particles, max_blinker_count, parameters.n_frames), dtype=np.int32)
+        blinkers[:, :, 0] = (np.random.random((parameters.n_particles, max_blinker_count)) < p_active_eq).astype(np.int32)
+
+        # Each frame: switch probability depends on current state
+        for f in range(1, parameters.n_frames):
+            current = blinkers[:, :, f - 1]
+            roll = np.random.random((parameters.n_particles, max_blinker_count))
+            switch = np.where(current == 1, roll < p_on, roll < p_off)
+            blinkers[:, :, f] = np.where(switch, 1 - current, current)
+
 
         if not base_intensity is None:
             assert len(base_intensity) == parameters.n_particles, "Length of intensity array must be the same as the number of particles"
@@ -69,12 +84,13 @@ def simulate_intensity(parameters: SimulationParameters, base_intensity: np.ndar
             I0 = np.uint32(parameters.base_counts)
 
         ## Discard the flips that happen for blinker_i > max_blinker_count
-        if not blinker_counts is None:
-            for i in range(parameters.n_particles):
-                blinkers[i, blinker_counts[i]:, :].fill(0)
+       # if not blinker_counts is None:
+        #    for i in range(parameters.n_particles):
+        #        blinkers[i, blinker_counts[i]:, :].fill(0)
 
-        blinkers = np.cumsum(blinkers, axis=2) 
-        blinkers %= 2
+    #    blinkers = np.cumsum(blinkers, axis=2) 
+     #   blinkers %= 2
+
         # cumsum:
         # for i in range(1, parameters.n_frames):
         #     intensity[:, i] += intensity[:, i - 1]  
@@ -87,8 +103,7 @@ def simulate_intensity(parameters: SimulationParameters, base_intensity: np.ndar
         envelope_sign = np.where(parameters.envelope_type == 1, 1, -1)[:, None]  # (n_particles, 1)
         envelope = 1 + envelope_sign * envelope_A[:, None] * (1 - np.exp(-t[None, :] / envelope_tau[:, None]))
         
-       
-        
+
         ## Convert blinker ON/OFF array that contains only 0, 1 to actual counts
         ## In this representation:
         ## 0: means that the trap is ON and less PL counts will be produced
@@ -96,4 +111,5 @@ def simulate_intensity(parameters: SimulationParameters, base_intensity: np.ndar
         active_blinkers = np.sum(blinkers, axis=1)
         intensity = I0.repeat(parameters.n_frames).reshape((parameters.n_particles, parameters.n_frames)) / (1 + parameters.quencher_strength * active_blinkers)
         intensity = intensity * envelope
+
         return np.astype(intensity, np.float32)

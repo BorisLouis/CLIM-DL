@@ -179,6 +179,7 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
     min_blinker_transition = sim_options.min_blinker_transition
     max_blinker_transition = sim_options.max_blinker_transition
     
+
     min_base_counts = sim_options.min_base_counts
     max_base_counts = sim_options.max_base_counts
     
@@ -203,7 +204,7 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
     assert min_blinker_strength <= max_blinker_strength, "Minimum blinker strength should be smaller than maximum blinker strength"
     assert isinstance(psf, PSF), "'psf' should be an instance of the class PSF" 
 
-    random_nums = torch.rand(8)
+    random_nums = torch.rand(10)
     
     ## Generate all the random parameters
     n_grains = int(min_grains + random_nums[0] * (max_grains - min_grains))
@@ -215,7 +216,10 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
     blinker_strength = float(min_blinker_strength + random_nums[5] * (max_blinker_strength - min_blinker_strength))
     blinkers_average = int(min_blinkers_av + random_nums[6] * (max_blinkers_av - min_blinkers_av))
     seconds = int(sim_options.min_seconds + random_nums[7] * (sim_options.max_seconds - sim_options.min_seconds))
+    p_on_to_off = float(min_blinker_transition + random_nums[9] * (max_blinker_transition - min_blinker_transition))
+    p_off_to_on = float(min_blinker_transition + random_nums[10] * (max_blinker_transition - min_blinker_transition))
 
+    
 
     # Sample-level: pick one effect type for the whole video
     effect = np.random.choice([-1, 0, 0, 0, 0, 1])  # ~40% no effect, ~30% bleach, ~30% enhance
@@ -226,17 +230,28 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
         # Only a fraction of grains are affected
         affected = np.random.random(n_grains) < 0.6  # ~60% of grains affected
         envelope_types = np.where(affected, effect, 0)
-        
+
 
     n_frames = int(sample_rate * seconds)
     sim_params = SimulationParameters()
 
     sim_params.base_counts = base_counts
     sim_params.int_mod = 1.25
-    sim_params.base_prob = blinker_transition
+    sim_params.p_on_to_off = p_on_to_off
+    sim_params.p_off_to_on = p_off_to_on
     sim_params.n_frames = n_frames
     sim_params.n_blinkers = 20
     sim_params.quencher_strength = blinker_strength
+    effect = np.random.choice([-1, 0, 0, 0, 0, 1])
+    if effect == 0:
+        envelope_types = np.zeros(n_grains, dtype=int)
+    else:
+        affected = np.random.random(n_grains) < 0.6
+        envelope_types = np.where(affected, effect, 0)
+
+    sim_params.envelope_type = envelope_types
+    sim_params.max_envelope_amplitude = 0.3
+
 
     ## Generate simulation
     video, outline = generate_simulated_grains(
