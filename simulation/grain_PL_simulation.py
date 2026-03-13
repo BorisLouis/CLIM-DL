@@ -13,6 +13,11 @@ from models.psf import PSF, GuassionPSF
 from simulation.sim_intensity import SimulationParameters, SimulationType, simulate_intensity
 import os
 
+class EmitterType(Enum):
+    VORONOI = 'voronoi'
+    SHAPED  = 'shaped'
+
+
 def _get_grain_mask(grid_size: int, 
                     vertices: torch.Tensor, 
                     grid_points: torch.Tensor) -> torch.Tensor:
@@ -69,7 +74,7 @@ class TrainingDataSimulationOptions:
                  min_blinker_strength: float, max_blinker_strength: float,
                  min_blinkers_average: int, max_blinkers_average: int,
                  static_prob: float,
-                 psf: PSF, label_scaling: int=1):
+                 psf: PSF, label_scaling: int=1, emitter_type: EmitterType = EmitterType.VORONOI):
         self.grid_size = grid_size
         self.min_grains = min_grains
         self.max_grains = max_grains
@@ -101,6 +106,8 @@ class TrainingDataSimulationOptions:
 
         self.min_seconds = min_seconds
         self.max_seconds = max_seconds
+
+        self.emitter_type = emitter_type  # default to VORONOI to keep backwards compatibility
 
     def __repr__(self):
         return (f"Options(output_dir={self.output_dir}, n_data={self.n_data}, "
@@ -300,37 +307,15 @@ def generate_simulated_grains(
     field.relax()
     field.relax()
 
-    vor = Voronoi(torch.from_numpy(field.get_points()))
+    if emitter_type == EmitterType.VORONOI:
+        grain_masks, outline_image = _generate_voronoi_masks(
+            grid_size, n_grains, hole_chance, static_chance,
+            outline_size, label_scaling, grid_points)
+    elif emitter_type == EmitterType.SHAPED:
+        grain_masks, outline_image = _generate_shaped_masks(
+            grid_size, n_grains, hole_chance, static_chance,
+            outline_size, label_scaling, grid_points)
 
-    ## Get a mask of all regions of the Voronoi map so that we can set the intensity of 
-    ## each grain individually
-    outline_image = torch.zeros((outline_size, outline_size), dtype=torch.float32)
-    grain_masks = []
-
-    for region_idx in vor.regions:
-        if not region_idx or -1 in region_idx:
-            continue
-        
-        ## Check if the grain is to be a hole
-        random = np.random.random()
-        if random < hole_chance:
-            continue
-
-        vertices = vor.vertices[region_idx]
-        ## Check for vertices that fall too for outside the grid
-        ## This is too prevent OOM error because something seems to rarely go wrong with the lloyd relaxation causing a vertex to have a value of 10**10
-        if (np.any(vertices > 11 * grid_size) or np.any(vertices < -10 * grid_size)):
-            continue
-        
-
-        is_static = np.random.random() < static_chance
-
-        grain_mask = _get_grain_mask(grid_size, vertices, grid_points)
-        outline_mask = _get_grain_outline(grid_size, vertices, label_scaling)
-
-        grain_masks.append((grain_mask, is_static))
-        if not is_static:
-            outline_image[outline_mask] = 1
 
     ## Get a 'mask' for the outline, so that we can diminish the intensity around the border according to the parameter 
     outline_psf = GuassionPSF(0.7)
@@ -380,4 +365,183 @@ def generate_simulated_grains(
 
     return simulated_video, outline_image
 
+    def _generate_voronoi_masks(grid_size, n_grains, hole_chance, static_chance, 
+                             outline_size, label_scaling, grid_points):
+        points = torch.rand(n_grains, 2) * grid_size
+        field = lloyd.Field(points.numpy())
+        field.relax()
+        field.relax()
+        vor = Voronoi(torch.from_numpy(field.get_points()))
+
+        outline_image = torch.zeros((outline_size, outline_size), dtype=torch.float32)
+        grain_masks = []
+
+        for region_idx in vor.regions:
+            if not region_idx or -1 in region_idx:
+                continue
+            if np.random.random() < hole_chance:
+                continue
+            vertices = vor.vertices[region_idx]
+            if (np.any(vertices > 11 * grid_size) or np.any(vertices < -10 * grid_size)):
+                continue
+
+            is_static = np.random.random() < static_chance
+            grain_mask = _get_grain_mask(grid_size, vertices, grid_points)
+            outline_mask = _get_grain_outline(grid_size, vertices, label_scaling)
+            grain_masks.append((grain_mask, is_static))
+            if not is_static:
+                outline_image[outline_mask] = 1
+
+        return grain_masks, outline_image
+
+
+    SHAPE_TYPES = ['point', 'square', 'rectangle', 'hexagon', 'triangle', 'arbitrary']
+
+def _generate_shaped_masks(grid_size, n_grains, hole_chance, static_chance,
+                            outline_size, label_scaling, grid_points):
+
+    outline_image = torch.zeros((outline_size, outline_size), dtype=torch.float32)
+    grain_masks = []
+
+    min_size = 1.5
+    max_size = 6.0
+
+    # ~80% single shape per simulation, ~20% mixed
+    shape_mode = np.random.choice(['unique', 'mixed'], p=[0.8, 0.2])
+    if shape_mode == 'unique':
+        fixed_shape = random.choice(SHAPE_TYPES)
+
+    for _ in range(n_grains):
+        if np.random.random() < hole_chance:
+            continue
+
+        cx    = int(np.random.random() * grid_size)
+        cy    = int(np.random.random() * grid_size)
+        size  = np.random.uniform(min_size, max_size)
+        angle = np.random.uniform(0, 2 * np.pi)
+        shape = fixed_shape if shape_mode == 'unique' else random.choice(SHAPE_TYPES)
+
+        grain_mask = _make_shape_mask(cx, cy, shape, size, angle, grid_size)
+
+        if not grain_mask.any():
+            continue
+
+        is_static = np.random.random() < static_chance
+        grain_masks.append((grain_mask, is_static))
+
+        if not is_static:
+            mask_scaled = grain_mask.numpy().repeat(label_scaling, axis=0).repeat(label_scaling, axis=1)
+            from scipy.ndimage import binary_dilation
+            dilated  = binary_dilation(mask_scaled)
+            boundary = torch.from_numpy(dilated & ~mask_scaled).bool()
+            outline_image[boundary] = 1
+
+    return grain_masks, outline_image
     
+
+    def _make_shape_mask(
+    cx: int, cy: int,
+    shape: str,
+    size: float,
+    angle: float,
+    grid_size: int,
+) -> torch.Tensor:
+    """
+    Return a (grid_size, grid_size) boolean mask for one emitter.
+
+    Parameters
+    ----------
+    cx, cy     : centre pixel (row, col)
+    shape      : 'point' | 'square' | 'rectangle' | 'hexagon' | 'triangle' | 'arbitrary'
+    size       : characteristic radius / half-width in pixels
+    angle      : rotation angle in radians
+    grid_size  : image side length
+
+    Returns
+    -------
+    mask : (H, W) bool tensor  — True where emitter pixels are
+    """
+
+    def _rotate(pts, theta):
+        """Rotate Nx2 array of (x,y) points by theta radians around origin."""
+        c, s = np.cos(theta), np.sin(theta)
+        R = np.array([[c, -s], [s, c]])
+        return pts @ R.T
+
+    def _polygon_mask(vertices_xy):
+        """
+        Given Nx2 array of (col, row) polygon vertices, return boolean mask.
+        Uses matplotlib.path.Path — same approach as _get_grain_mask in repo.
+        """
+        # Build grid of (col, row) query points — matches Path convention
+        rows, cols = np.meshgrid(
+            np.arange(grid_size), np.arange(grid_size), indexing="ij"
+        )
+        points = np.column_stack([cols.ravel(), rows.ravel()])  # (H*W, 2) as (x, y)
+        path   = Path(vertices_xy)
+        inside = path.contains_points(points)
+        return torch.from_numpy(inside.reshape(grid_size, grid_size))
+
+    # ── Point emitter ─────────────────────────────────────────────────────────
+    if shape == "point" or size < 0.5:
+        mask = torch.zeros((grid_size, grid_size), dtype=torch.bool)
+        if 0 <= cx < grid_size and 0 <= cy < grid_size:
+            mask[cx, cy] = True
+        return mask
+
+    s = size  # half-width / radius in pixels
+
+    # ── Square ────────────────────────────────────────────────────────────────
+    if shape == "square":
+        half = s
+        corners = np.array([
+            [-half, -half], [+half, -half],
+            [+half, +half], [-half, +half],
+        ])
+        corners = _rotate(corners, angle)
+        # corners are (dx, dy) — convert to (col, row) = (cy+dy, cx+dx)
+        verts = np.column_stack([cy + corners[:, 1], cx + corners[:, 0]])
+        return _polygon_mask(verts)
+
+    # ── Rectangle / nanoplatelet ──────────────────────────────────────────────
+    if shape == "rectangle":
+        aspect = random.uniform(2.0, 4.0)   # length / width
+        hw = s                               # half-width  (short axis)
+        hl = s * aspect                      # half-length (long axis)
+        corners = np.array([
+            [-hw, -hl], [+hw, -hl],
+            [+hw, +hl], [-hw, +hl],
+        ])
+        corners = _rotate(corners, angle)
+        verts = np.column_stack([cy + corners[:, 1], cx + corners[:, 0]])
+        return _polygon_mask(verts)
+
+    # ── Regular hexagon ───────────────────────────────────────────────────────
+    if shape == "hexagon":
+        angles_hex = np.linspace(0, 2 * np.pi, 7)[:-1] + angle
+        corners = s * np.column_stack([np.cos(angles_hex), np.sin(angles_hex)])
+        verts = np.column_stack([cy + corners[:, 1], cx + corners[:, 0]])
+        return _polygon_mask(verts)
+
+    # ── Equilateral triangle ──────────────────────────────────────────────────
+    if shape == "triangle":
+        angles_tri = np.array([0, 2*np.pi/3, 4*np.pi/3]) + angle
+        corners = s * np.column_stack([np.cos(angles_tri), np.sin(angles_tri)])
+        verts = np.column_stack([cy + corners[:, 1], cx + corners[:, 0]])
+        return _polygon_mask(verts)
+
+    # ── Arbitrary convex polygon ──────────────────────────────────────────────
+    if shape == "arbitrary":
+        n_verts = random.randint(4, 7)
+        # Random angles, sorted to ensure convexity
+        rand_angles = np.sort(np.random.uniform(0, 2 * np.pi, n_verts))
+        # Random radii with some irregularity but bounded
+        radii = s * np.random.uniform(0.5, 1.0, n_verts)
+        corners = np.column_stack([
+            radii * np.cos(rand_angles + angle),
+            radii * np.sin(rand_angles + angle),
+        ])
+        verts = np.column_stack([cy + corners[:, 1], cx + corners[:, 0]])
+        return _polygon_mask(verts)
+
+    raise ValueError(f"Unknown shape: '{shape}'")
