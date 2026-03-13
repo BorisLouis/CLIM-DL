@@ -12,6 +12,7 @@ from data_utils.tiff import array_to_tiff
 from models.psf import PSF, GuassionPSF
 from simulation.sim_intensity import SimulationParameters, SimulationType, simulate_intensity
 import os
+from enum import Enum
 
 class EmitterType(Enum):
     VORONOI = 'voronoi'
@@ -72,9 +73,9 @@ class TrainingDataSimulationOptions:
                  min_base_counts: int, max_base_counts: int, min_hole_chance: float, 
                  max_hole_chance: float, min_boundary_dimish: float, max_boundary_dimish: float, 
                  min_blinker_strength: float, max_blinker_strength: float,
-                 min_blinkers_average: int, max_blinkers_average: int,
+                 min_blinkers_average: int, max_blinkers_average: int, 
                  static_prob: float,
-                 psf: PSF, label_scaling: int=1, emitter_type: EmitterType = EmitterType.VORONOI):
+                 psf: PSF, label_scaling: int=1, max_envelope_amplitude: float = 3, emitter_type: EmitterType = EmitterType.VORONOI):
         self.grid_size = grid_size
         self.min_grains = min_grains
         self.max_grains = max_grains
@@ -108,6 +109,7 @@ class TrainingDataSimulationOptions:
         self.max_seconds = max_seconds
 
         self.emitter_type = emitter_type  # default to VORONOI to keep backwards compatibility
+        self.max_envelope_amplitude = max_envelope_amplitude  # default 0.3
 
     def __repr__(self):
         return (f"Options(output_dir={self.output_dir}, n_data={self.n_data}, "
@@ -178,10 +180,6 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
     max_noise = sim_options.max_noise
     sample_rate = sim_options.sample_rate
 
-
-
-    sim_params.envelope_type = envelope_types
-    sim_params.max_envelope_amplitude = 0.3
         
     min_blinker_transition = sim_options.min_blinker_transition
     max_blinker_transition = sim_options.max_blinker_transition
@@ -223,22 +221,10 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
     blinker_strength = float(min_blinker_strength + random_nums[5] * (max_blinker_strength - min_blinker_strength))
     blinkers_average = int(min_blinkers_av + random_nums[6] * (max_blinkers_av - min_blinkers_av))
     seconds = int(sim_options.min_seconds + random_nums[7] * (sim_options.max_seconds - sim_options.min_seconds))
-    p_on_to_off = float(min_blinker_transition + random_nums[9] * (max_blinker_transition - min_blinker_transition))
-    p_off_to_on = float(min_blinker_transition + random_nums[10] * (max_blinker_transition - min_blinker_transition))
+    p_on_to_off = float(min_blinker_transition + random_nums[8] * (max_blinker_transition - min_blinker_transition))
+    p_off_to_on = float(min_blinker_transition + random_nums[9] * (max_blinker_transition - min_blinker_transition))
 
     
-
-    # Sample-level: pick one effect type for the whole video
-    effect = np.random.choice([-1, 0, 0, 0, 0, 1])  # ~40% no effect, ~30% bleach, ~30% enhance
-
-    if effect == 0:
-        envelope_types = np.zeros(n_grains, dtype=int)
-    else:
-        # Only a fraction of grains are affected
-        affected = np.random.random(n_grains) < 0.6  # ~60% of grains affected
-        envelope_types = np.where(affected, effect, 0)
-
-
     n_frames = int(sample_rate * seconds)
     sim_params = SimulationParameters()
 
@@ -249,7 +235,10 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
     sim_params.n_frames = n_frames
     sim_params.n_blinkers = 20
     sim_params.quencher_strength = blinker_strength
-    effect = np.random.choice([-1, 0, 0, 0, 0, 1])
+    sim_params.emitter_type = sim_options.emitter_type
+
+     # Sample-level: pick one effect type for the whole video
+    effect = np.random.choice([-1, 0, 0, 0, 0, 1])# ~75% no effect, ~12.5% bleach, ~12.5% enhance
     if effect == 0:
         envelope_types = np.zeros(n_grains, dtype=int)
     else:
@@ -257,7 +246,8 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
         envelope_types = np.where(affected, effect, 0)
 
     sim_params.envelope_type = envelope_types
-    sim_params.max_envelope_amplitude = 0.3
+    sim_params.max_envelope_amplitude = sim_options.max_envelope_amplitude
+
 
 
     ## Generate simulation
@@ -279,93 +269,7 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
     
     return video, outline
 
-
-def generate_simulated_grains(
-        grid_size: int,
-        n_grains: int, 
-        hole_chance: float,
-        static_chance: float,
-        noise_level: float,
-        simulation_params: SimulationParameters,
-        boundary_diminish: float,
-        av_blinker_count: int,
-        min_base_counts: int,
-        max_base_counts: int,
-        psf: PSF,
-        label_scaling: int=1):
-    
-    outline_size = grid_size * label_scaling
-    X, Y = torch.meshgrid(
-            torch.arange(grid_size),
-            torch.arange(grid_size))
-    grid_points = torch.vstack((X.flatten(), Y.flatten())).T
-    
-    points = torch.rand(n_grains, 2) * grid_size
-    
-    ## Relax the points so that we get a more even distribution of grain sizes
-    field = lloyd.Field(points.numpy())
-    field.relax()
-    field.relax()
-
-    if emitter_type == EmitterType.VORONOI:
-        grain_masks, outline_image = _generate_voronoi_masks(
-            grid_size, n_grains, hole_chance, static_chance,
-            outline_size, label_scaling, grid_points)
-    elif emitter_type == EmitterType.SHAPED:
-        grain_masks, outline_image = _generate_shaped_masks(
-            grid_size, n_grains, hole_chance, static_chance,
-            outline_size, label_scaling, grid_points)
-
-
-    ## Get a 'mask' for the outline, so that we can diminish the intensity around the border according to the parameter 
-    outline_psf = GuassionPSF(0.7)
-    broadened_outline = torch.from_numpy(outline_psf(outline_image))
-    
-    broadened_outline[broadened_outline < 0.15 * broadened_outline.max()] = 0
-    broadened_outline = 1 - boundary_diminish * broadened_outline
-    ## Simulate blinking of the grains
-
-    simulation_params.n_particles = n_grains
-
-    ## Generate random number of blinkers according to a poisson distribution
-    blinker_counts = np.random.poisson(av_blinker_count, n_grains)
-
-    base_intensities =  min_base_counts + np.random.random(n_grains) * (max_base_counts - min_base_counts) 
-    simulated_intensity = torch.from_numpy( 
-        simulate_intensity(simulation_params, base_intensities, blinker_counts)
-    )
-
-    simulated_video = torch.zeros((simulation_params.n_frames, grid_size, grid_size))
-
-    ## Fill the different grains with their simulated intensity
-    for i, mask_tuple in enumerate(grain_masks):
-        mask, is_static = mask_tuple
-        if not is_static:
-            simulated_video[:, mask] = simulated_intensity[i].unsqueeze(1)
-        else:
-            ## If it is static give the grain a solid appearance with a random intensity
-            simulated_video[:, mask] = base_intensities[i]
-
-    ## Apply point spread function on all frames 
-    for i in range(simulated_video.shape[0]):
-        ## todo add broadened outline back in:  * broadened_outline
-        simulated_video[i, :, :] = torch.from_numpy(psf(simulated_video[i, :, :] * broadened_outline))
-
-    ## Add proportional noise to the video
-    hot_multiplier = int(np.random.random() * 15)
-    hot_pixel_occurence = np.random.random() * 0.004
-    noise_level = noise_level * torch.mean(simulated_video)
-    
-    simulated_video += simulate_ccd_noise(simulated_video.shape, 
-                                          mean_dark_current=noise_level,
-                                          hot_pixel_multiplier=hot_multiplier,
-                                          hot_pixel_prob=hot_pixel_occurence,
-                                          use_torch=True,) 
-    
-
-    return simulated_video, outline_image
-
-    def _generate_voronoi_masks(grid_size, n_grains, hole_chance, static_chance, 
+def _generate_voronoi_masks(grid_size, n_grains, hole_chance, static_chance, 
                              outline_size, label_scaling, grid_points):
         points = torch.rand(n_grains, 2) * grid_size
         field = lloyd.Field(points.numpy())
@@ -395,57 +299,15 @@ def generate_simulated_grains(
         return grain_masks, outline_image
 
 
-    SHAPE_TYPES = ['point', 'square', 'rectangle', 'hexagon', 'triangle', 'arbitrary']
+SHAPE_TYPES = ['point', 'square', 'rectangle', 'hexagon', 'triangle', 'arbitrary']
 
-def _generate_shaped_masks(grid_size, n_grains, hole_chance, static_chance,
-                            outline_size, label_scaling, grid_points):
-
-    outline_image = torch.zeros((outline_size, outline_size), dtype=torch.float32)
-    grain_masks = []
-
-    min_size = 1.5
-    max_size = 6.0
-
-    # ~80% single shape per simulation, ~20% mixed
-    shape_mode = np.random.choice(['unique', 'mixed'], p=[0.8, 0.2])
-    if shape_mode == 'unique':
-        fixed_shape = random.choice(SHAPE_TYPES)
-
-    for _ in range(n_grains):
-        if np.random.random() < hole_chance:
-            continue
-
-        cx    = int(np.random.random() * grid_size)
-        cy    = int(np.random.random() * grid_size)
-        size  = np.random.uniform(min_size, max_size)
-        angle = np.random.uniform(0, 2 * np.pi)
-        shape = fixed_shape if shape_mode == 'unique' else random.choice(SHAPE_TYPES)
-
-        grain_mask = _make_shape_mask(cx, cy, shape, size, angle, grid_size)
-
-        if not grain_mask.any():
-            continue
-
-        is_static = np.random.random() < static_chance
-        grain_masks.append((grain_mask, is_static))
-
-        if not is_static:
-            mask_scaled = grain_mask.numpy().repeat(label_scaling, axis=0).repeat(label_scaling, axis=1)
-            from scipy.ndimage import binary_dilation
-            dilated  = binary_dilation(mask_scaled)
-            boundary = torch.from_numpy(dilated & ~mask_scaled).bool()
-            outline_image[boundary] = 1
-
-    return grain_masks, outline_image
-    
-
-    def _make_shape_mask(
+def _make_shape_mask(
     cx: int, cy: int,
     shape: str,
     size: float,
     angle: float,
     grid_size: int,
-) -> torch.Tensor:
+    ) -> torch.Tensor:
     """
     Return a (grid_size, grid_size) boolean mask for one emitter.
 
@@ -545,3 +407,155 @@ def _generate_shaped_masks(grid_size, n_grains, hole_chance, static_chance,
         return _polygon_mask(verts)
 
     raise ValueError(f"Unknown shape: '{shape}'")
+
+def _generate_shaped_masks(grid_size, n_grains, hole_chance, static_chance,
+                            outline_size, label_scaling, grid_points):
+
+    outline_image = torch.zeros((outline_size, outline_size), dtype=torch.float32)
+    grain_masks = []
+
+    min_size = 1.5
+    max_size = 6.0
+
+    # ~80% single shape per simulation, ~20% mixed
+    shape_mode = np.random.choice(['unique', 'mixed'], p=[0.8, 0.2])
+    if shape_mode == 'unique':
+        fixed_shape = random.choice(SHAPE_TYPES)
+
+    for _ in range(n_grains):
+        if np.random.random() < hole_chance:
+            continue
+
+        cx    = int(np.random.random() * grid_size)
+        cy    = int(np.random.random() * grid_size)
+        size  = np.random.uniform(min_size, max_size)
+        angle = np.random.uniform(0, 2 * np.pi)
+        shape = fixed_shape if shape_mode == 'unique' else random.choice(SHAPE_TYPES)
+
+        grain_mask = _make_shape_mask(cx, cy, shape, size, angle, grid_size)
+
+        if not grain_mask.any():
+            continue
+
+        is_static = np.random.random() < static_chance
+        grain_masks.append((grain_mask, is_static))
+
+        if not is_static:
+            mask_scaled = grain_mask.numpy().repeat(label_scaling, axis=0).repeat(label_scaling, axis=1)
+            from scipy.ndimage import binary_dilation
+            dilated  = binary_dilation(mask_scaled)
+            boundary = torch.from_numpy(dilated & ~mask_scaled).bool()
+            outline_image[boundary] = 1
+
+    return grain_masks, outline_image
+
+    
+
+def generate_simulated_grains(
+        grid_size: int,
+        n_grains: int, 
+        hole_chance: float,
+        static_chance: float,
+        noise_level: float,
+        simulation_params: SimulationParameters,
+        boundary_diminish: float,
+        av_blinker_count: int,
+        min_base_counts: int,
+        max_base_counts: int,
+        psf: PSF,
+        label_scaling: int=1,
+        emitter_type: EmitterType=EmitterType.VORONOI):
+    
+    outline_size = grid_size * label_scaling
+    X, Y = torch.meshgrid(
+            torch.arange(grid_size),
+            torch.arange(grid_size))
+    grid_points = torch.vstack((X.flatten(), Y.flatten())).T
+    
+    points = torch.rand(n_grains, 2) * grid_size
+    
+    ## Relax the points so that we get a more even distribution of grain sizes
+    field = lloyd.Field(points.numpy())
+    field.relax()
+    field.relax()
+
+    if emitter_type == EmitterType.VORONOI:
+        grain_masks, outline_image = _generate_voronoi_masks(
+            grid_size, n_grains, hole_chance, static_chance,
+            outline_size, label_scaling, grid_points)
+    elif emitter_type == EmitterType.SHAPED:
+        grain_masks, outline_image = _generate_shaped_masks(
+            grid_size, n_grains, hole_chance, static_chance,
+            outline_size, label_scaling, grid_points)
+
+
+    ## Get a 'mask' for the outline, so that we can diminish the intensity around the border according to the parameter 
+    outline_psf = GuassionPSF(0.7)
+    broadened_outline = torch.from_numpy(outline_psf(outline_image))
+    
+    broadened_outline[broadened_outline < 0.15 * broadened_outline.max()] = 0
+    broadened_outline = 1 - boundary_diminish * broadened_outline
+    ## Simulate blinking of the grains
+
+    simulation_params.n_particles = n_grains
+
+    ## Generate random number of blinkers according to a poisson distribution
+    blinker_counts = np.random.poisson(av_blinker_count, n_grains)
+
+    base_intensities =  min_base_counts + np.random.random(n_grains) * (max_base_counts - min_base_counts) 
+    
+    simulated_intensity = torch.from_numpy( 
+        simulate_intensity(simulation_params, base_intensities, blinker_counts)
+    )
+
+    #### TEST BLOCK TO BE REMOVED
+    import matplotlib.pyplot as plt
+    idx_1_blinker = np.where(blinker_counts == 1)[0][:4]  # take first 4
+    if len(idx_1_blinker) > 0:
+        fig, axes = plt.subplots(len(idx_1_blinker), 1, figsize=(12, 2 * len(idx_1_blinker)), sharex=True)
+        if len(idx_1_blinker) == 1:
+            axes = [axes]
+        for ax, idx in zip(axes, idx_1_blinker):
+            ax.plot(simulated_intensity[idx].numpy(), lw=0.8)
+            ax.set_ylabel(f'Grain {idx}')
+        axes[-1].set_xlabel('Frame')
+        plt.suptitle('Raw intensity traces — grains with exactly 1 blinker (before PSF)')
+        plt.tight_layout()
+        plt.show()
+    else:
+        print('No grains with exactly 1 blinker found')
+    ### END TEST BLOCK###
+    simulated_video = torch.zeros((simulation_params.n_frames, grid_size, grid_size))
+
+    ## Fill the different grains with their simulated intensity
+    for i, mask_tuple in enumerate(grain_masks):
+        mask, is_static = mask_tuple
+        if not is_static:
+            simulated_video[:, mask] = simulated_intensity[i].unsqueeze(1)
+        else:
+            ## If it is static give the grain a solid appearance with a random intensity
+            simulated_video[:, mask] = base_intensities[i]
+
+    ## Apply point spread function on all frames 
+    for i in range(simulated_video.shape[0]):
+        ## todo add broadened outline back in:  * broadened_outline
+        simulated_video[i, :, :] = torch.from_numpy(psf(simulated_video[i, :, :] * broadened_outline))
+
+
+
+
+    ## Add proportional noise to the video
+    hot_multiplier = int(np.random.random() * 15)
+    hot_pixel_occurence = np.random.random() * 0.004
+    noise_level = noise_level * torch.mean(simulated_video)
+    
+    simulated_video += simulate_ccd_noise(simulated_video.shape, 
+                                          mean_dark_current=noise_level,
+                                          hot_pixel_multiplier=hot_multiplier,
+                                          hot_pixel_prob=hot_pixel_occurence,
+                                          use_torch=True,) 
+    
+
+    return simulated_video, outline_image
+
+    
