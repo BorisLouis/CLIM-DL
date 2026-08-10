@@ -249,7 +249,6 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
     sim_params.max_envelope_amplitude = sim_options.max_envelope_amplitude
 
 
-
     ## Generate simulation
     video, outline = generate_simulated_grains(
         grid_size=grid_size,
@@ -262,7 +261,7 @@ def generate_training_data(sim_options: TrainingDataSimulationOptions):
         av_blinker_count=blinkers_average,
         psf=psf,
         label_scaling=sim_options.label_scaling,
-
+        emitter_type = sim_options.emitter_type,
         min_base_counts=min_base_counts,
         max_base_counts=max_base_counts,
     )
@@ -466,6 +465,7 @@ def generate_simulated_grains(
         label_scaling: int=1,
         emitter_type: EmitterType=EmitterType.VORONOI):
     
+
     outline_size = grid_size * label_scaling
     X, Y = torch.meshgrid(
             torch.arange(grid_size),
@@ -508,23 +508,6 @@ def generate_simulated_grains(
         simulate_intensity(simulation_params, base_intensities, blinker_counts)
     )
 
-    #### TEST BLOCK TO BE REMOVED
-    import matplotlib.pyplot as plt
-    idx_1_blinker = np.where(blinker_counts == 1)[0][:4]  # take first 4
-    if len(idx_1_blinker) > 0:
-        fig, axes = plt.subplots(len(idx_1_blinker), 1, figsize=(12, 2 * len(idx_1_blinker)), sharex=True)
-        if len(idx_1_blinker) == 1:
-            axes = [axes]
-        for ax, idx in zip(axes, idx_1_blinker):
-            ax.plot(simulated_intensity[idx].numpy(), lw=0.8)
-            ax.set_ylabel(f'Grain {idx}')
-        axes[-1].set_xlabel('Frame')
-        plt.suptitle('Raw intensity traces — grains with exactly 1 blinker (before PSF)')
-        plt.tight_layout()
-        plt.show()
-    else:
-        print('No grains with exactly 1 blinker found')
-    ### END TEST BLOCK###
     simulated_video = torch.zeros((simulation_params.n_frames, grid_size, grid_size))
 
     ## Fill the different grains with their simulated intensity
