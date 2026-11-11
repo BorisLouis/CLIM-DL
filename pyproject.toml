@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clim_dl"
+version = "0.1.0"
+description = "Deep-learning Correlation Clustering Imaging (CLIM-DL)"
+requires-python = ">=3.11"
+# torch is installed separately so the CUDA build can be chosen:
+#   pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+dependencies = [
+    "torch>=2.3",
+    "numpy>=2.1,<2.3",
+    "scipy>=1.14",
+    "pyyaml>=6.0",
+    "tifffile>=2024.8",
+    "scikit-image>=0.25",
+    "matplotlib>=3.9",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "imageio>=2.35",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["clim_dl*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

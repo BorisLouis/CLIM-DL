@@ -172,3 +172,15 @@ test_*
 *.npy
 *.mat
 saved_models
+# CLIM-DL agent additions
+*.npz
+*.pt
+*.ckpt
+*.parquet
+*.tif
+*.tiff
+runs/
+logs/
+!reports/**/*.png
+!reports/**/*.gif
+!tests/test_*.py
