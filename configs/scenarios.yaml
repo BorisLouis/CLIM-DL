@@ -1,0 +1,62 @@
+# CLIM-DL scenario registry (Step 1). Ranges follow docs/agent/PHYSICS.md.
+# [a, b] ranges are sampled log-uniformly unless the key ends in "_lin".
+scene:
+  size: 1024          # hi-res scene side (scene px)
+  n_frames: 2048      # frames stored per scene
+  oversample: 4       # sub-steps per frame (sub-frame integration)
+
+hr_factor: 4          # super-resolution factor of hi-res targets (Q6)
+
+blinking:
+  lambda_traps: [1, 200]     # mean trap number per domain (Poisson)
+  eps: [0.01, 0.5]           # quenching strength per trap
+  tau_c: [2, 200]            # correlation time, frames
+  duty_lin: [0.1, 0.9]       # fraction of time a trap is active
+  rel_amplitude_floor: [0.02, 0.2]   # per-scene floor on std(PL)/mean(PL) of a domain
+  weak_frac: 0.15                    # domains exempt from the floor (heterogeneous scenes)
+  envelope_prob: 0.25        # samples with bleaching / enhancement
+  envelope_domain_frac: 0.6
+  hole_frac_lin: [0.0, 0.05]
+  comm_pair_frac_lin: [0.0, 0.3]   # fraction of adjacent pairs that "communicate"
+  comm_w_lin: [0.0, 0.6]           # mixing weight
+  merge_corr: 0.5                  # Q5: merged into one instance if trace correlation >= 0.5
+
+render:
+  crop_sizes: [64, 96, 128, 160, 192]
+  n_frames: [50, 2000]
+  time_bin: [1, 2, 4]
+  psf_sigma_lin: [0.9, 3.5]        # native px
+  psf_ellipticity_lin: [0.0, 0.1]
+  psf_ring_prob: 0.3               # Gaussian + faint wide component
+  camera:
+    emccd_prob: 0.5
+    offset_lin: [50, 600]          # ADU
+    gain: [0.3, 5]                 # ADU / e-
+    read_noise_lin: [1, 30]        # e- (EMCCD: effective, after EM gain: [0.05, 1])
+    hot_pixel_rate: [1.0e-5, 3.0e-4]   # few hot pixels: at most ~5 in a 128x128 crop
+    full_well: 30000               # e-
+  background_lin: [0.0, 0.5]       # constant background / mean signal
+  oof_prob: 0.3                    # out-of-focus haze
+  oof_frac_lin: [0.1, 0.3]
+  global_drift_prob: 0.5
+  global_drift_lin: [0.02, 0.2]
+  lateral_drift_prob: 0.3
+  lateral_drift_lin: [0.0, 0.5]    # px, total
+  boundary_dim_lin: [0.0, 0.7]     # darker grain boundaries (films)
+  ignore_rho: 0.05                 # ignore rule: expected pixel correlation floor
+  ignore_min_fwhm: 0.3
+  max_domains: 600                 # per rendered crop (memory guard)
+
+# weight = % of scenes; d_fwhm = domain diameter (or emitter spacing for points) in PSF FWHM
+scenarios:
+  film_baseline:   {weight: 20, geometry: film,           n_domains: [30, 500], hetero: true,  static_prob_lin: [0.0, 0.2], d_fwhm: [0.4, 6],  fsnr: [0.3, 20]}
+  film_uniform:    {weight: 15, geometry: film,           n_domains: [30, 500], hetero: false, static_prob_lin: [0.0, 0.1], d_fwhm: [0.4, 6],  fsnr: [0.3, 20]}
+  film_sparse:     {weight: 10, geometry: film,           n_domains: [30, 400], hetero: true,  static_prob_lin: [0.5, 0.9], d_fwhm: [0.6, 6],  fsnr: [0.5, 20]}
+  film_irregular:  {weight: 10, geometry: film_irregular, n_domains: [30, 500], hetero: true,  static_prob_lin: [0.0, 0.2], d_fwhm: [0.4, 6],  fsnr: [0.3, 20]}
+  single_crystal:  {weight: 7,  geometry: single_crystal, n_domains: [1, 5],    hetero: true,  static_prob_lin: [0.0, 0.1], d_fwhm: [5, 30],   fsnr: [0.5, 20]}
+  shaped_emitters: {weight: 10, geometry: shaped,         n_domains: [5, 150],  hetero: true,  static_prob_lin: [0.0, 0.2], d_fwhm: [0.3, 4],  fsnr: [0.5, 20]}
+  single_molecule: {weight: 8,  geometry: points,         n_domains: [3, 150],  hetero: true,  static_prob_lin: [0.0, 0.1], d_fwhm: [1.5, 12], fsnr: [1, 20], binary: true}
+  high_snr:        {weight: 5,  geometry: film,           n_domains: [30, 500], hetero: true,  static_prob_lin: [0.0, 0.2], d_fwhm: [0.4, 6],  fsnr: [8, 40], rel_amplitude_floor: [0.12, 0.25]}
+  low_snr:         {weight: 5,  geometry: film,           n_domains: [30, 500], hetero: true,  static_prob_lin: [0.0, 0.2], d_fwhm: [0.6, 6],  fsnr: [0.15, 0.5]}
+  silent:          {weight: 5,  geometry: film,           n_domains: [30, 500], hetero: true,  static_prob_lin: [1.0, 1.0], d_fwhm: [0.4, 6],  fsnr: [0.3, 20]}
+  noise_only:      {weight: 5,  geometry: empty,          n_domains: [1, 1],    hetero: true,  static_prob_lin: [1.0, 1.0], d_fwhm: [1, 1],    fsnr: [1, 1]}
