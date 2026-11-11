@@ -1,6 +1,6 @@
 # PROGRESS.md
 
-**Status:** Gate 1 APPROVED and committed (2026-11-11). WAITING for the human to say "go to Step 2". Do NOT start Step 2 before that.
+**Status:** Gate 2 APPROVED and committed (2026-11-12). WAITING for the human to say "go to Step 3". Do NOT start Step 3 before that.
 
 ## Environment
 - Branch: `DL_agent` (the human created this one; AGENTS.md says `Clim_Agent`; using `DL_agent`).
@@ -59,3 +59,17 @@ Report open questions 3-7 (ignore rule, single-molecule labels, corr_hr trends, 
 - Human decision: do NOT retune amplitude or regenerate (keeps sim broader than experiment). Hot pixels reduced:
   rate log-U[1e-5, 3e-4] in 30 % of samples (on-the-fly rendering only; stored val/test keep the old rate and offsets).
 - Val/test re-rendered with offset floor + fewer hot pixels (0/600 movies with zero or saturated pixels). `SceneBank` now takes render settings from the current config. Report figures rebuilt. Still WAITING FOR GATE 1 APPROVAL.
+
+## Step 2 (started 2026-11-11, human said "go to step 2")
+- Human answers: keep ignore rule; single molecules = disc of 0.5 FWHM (done in renderer, val/test re-rendered);
+  corr_hr stays blinking-only; heads = semantic + boundary + instances, corr_sr, ntraps. Kinetics head dropped.
+- New: `clim_dl/targets.py`, `clim_dl/losses/`, `clim_dl/metrics/`, `clim_dl/inference/watershed.py`, `configs/heads.yaml`.
+- Identifiability study: smoke OK (2000 traces, 7 steps, 7 s). Full run estimate: 68k traces, 4680 steps, < 10 min on GPU.
+- Identifiability (4 min train): Spearman 0.95 / RMSE 0.43 at T=2000 noise-free; 0.48 / 1.20 at T=100, fSNR 1 (prior RMSE 1.39).
+- Worked example on val: GT-boundary watershed AP50 0.99, PQ 0.97; corrMap+watershed baseline AP50 0.14 (crude stand-in).
+- Gate 2 open questions: 3-class semantic head? MATLAB CLIM on sim tifs? keep ntraps head? boundary tolerances?
+- Gate 2 answers (2026-11-12): model A = boundary prediction, penalise boundaries (weight 2.0); model B = embedding + clustering;
+  classical CLIM only as comparison, never as training target; ntraps head OFF for now (weight 0);
+  boundary F1 tolerances 0.5 and 1 native px; checkpoint score = mean(PQ, bF1@0.5px).
+- Model A cluster map = threshold boundary + invert + label (bwlabel equivalent), `instances_from_boundary(fill=False)`;
+  watershed fill optional. Human may run MATLAB CLIM himself for comparison (not our task).
