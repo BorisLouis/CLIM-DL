@@ -107,4 +107,8 @@ if __name__ == "__main__":
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
     out = Path(a.out or Path(__file__).resolve().parents[1] / "reports" / f"step{a.step}")
-    {1: step1}[a.step](out)
+    if a.step == 2:
+        from report_step2 import step2
+        step2(out)
+    else:
+        step1(out)
