@@ -66,6 +66,7 @@ class RenderParams:
     boundary_dim: float = 0.0
     ignore_rho: float = 0.05
     ignore_min_fwhm: float = 0.3
+    point_label_fwhm: float = 0.5      # diameter of the label disc of a point emitter, in FWHM
     noise_seed: int = 0
 
     @property
@@ -136,6 +137,7 @@ def sample_render_params(scene: Scene, cfg: dict, rng: np.random.Generator, **ov
     if m["geometry_kind"] == "film":
         p.boundary_dim = float(rng.uniform(*rc["boundary_dim_lin"]))
     p.ignore_rho, p.ignore_min_fwhm = rc["ignore_rho"], rc["ignore_min_fwhm"]
+    p.point_label_fwhm = rc.get("point_label_fwhm", 0.5)
     p.noise_seed = int(rng.integers(0, 2 ** 31 - 1))
     for k, v in overrides.items():
         setattr(p, k, v)
@@ -436,8 +438,14 @@ def render(scene: Scene, p: RenderParams, cfg: dict, device: str | torch.device 
 
     # ---- ground truth ---------------------------------------------------------------------------------------
     lab_all = lab.clone()
-    if n_pt:
-        lab_all[py.long().clamp(0, R - 1), px.long().clamp(0, R - 1)] = torch.arange(n_lab + 1, K + 1, device=dev)
+    if n_pt:        # point emitters are labelled as a disc of diameter `point_label_fwhm` x FWHM
+        r_pt = 0.5 * p.point_label_fwhm * FWHM * p.sigma * hr
+        o = torch.arange(-int(math.ceil(r_pt)), int(math.ceil(r_pt)) + 1, device=dev)
+        oy, ox = (v.reshape(-1) for v in torch.meshgrid(o, o, indexing="ij"))
+        yy, xx = py.long()[:, None] + oy[None, :], px.long()[:, None] + ox[None, :]
+        ok = ((yy + 0.5 - py[:, None]) ** 2 + (xx + 0.5 - px[:, None]) ** 2 <= max(r_pt, 0.75) ** 2)             & (yy >= 0) & (yy < R) & (xx >= 0) & (xx < R)
+        ids = torch.arange(n_lab + 1, K + 1, device=dev)[:, None].expand_as(yy)
+        lab_all[yy[ok], xx[ok]] = ids[ok]
     c0, c1 = m * hr, (m + H) * hr
     lab_c = lab_all[c0:c1, c0:c1]
 
@@ -473,8 +481,11 @@ def render(scene: Scene, p: RenderParams, cfg: dict, device: str | torch.device 
     counts = torch.zeros((K + 1) * H * H, device=dev)
     counts.scatter_add_(0, (lab_c * (H * H) + pixn).reshape(-1), torch.ones(lab_c.numel(), device=dev))
     counts = counts.view(K + 1, H, H)
-    if n_pt:                                       # a point emitter owns its native pixel
-        counts[n_lab + 1:] *= hr * hr
+    if n_pt:        # small discs must survive the majority vote: boost them and pin the centre pixel
+        counts[n_lab + 1:] *= 2
+        cyn, cxn = (py.long() - c0) // hr, (px.long() - c0) // hr
+        inn = (cyn >= 0) & (cyn < H) & (cxn >= 0) & (cxn < H)
+        counts[n_lab + 1 + torch.nonzero(inn).squeeze(1), cyn[inn], cxn[inn]] += hr * hr
     dom_nat = counts.argmax(0)
     ys = torch.arange(H, device=dev, dtype=torch.float32) + 0.5
     area_c = counts[1:].sum((1, 2))

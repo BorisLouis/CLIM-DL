@@ -47,9 +47,6 @@ def panel_row(axs, s, title: bool = True) -> None:
     axs[0].imshow(_stretch(mean), cmap="gray"); axs[0].set_title("mean", fontsize=8)
     axs[1].imshow(_stretch(std), cmap="magma"); axs[1].set_title("temporal std", fontsize=8)
     axs[2].imshow(cm, cmap="viridis", vmin=0, vmax=1); axs[2].set_title("classical corrMap", fontsize=8)
-    if s.meta.get("scene_geometry_kind") == "points":          # 1-px instances: enlarge for display only
-        from scipy.ndimage import maximum_filter
-        inst_hr = maximum_filter(inst_hr, size=9)
     rgb = instance_rgb(inst_hr)
     sem = s.gt["semantic_hr"].cpu().numpy()
     rgb[(sem == 2)] = (0.12, 0.12, 0.25)                       # static emitters: dark blue

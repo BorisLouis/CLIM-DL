@@ -45,6 +45,7 @@ render:
   boundary_dim_lin: [0.0, 0.7]     # darker grain boundaries (films)
   ignore_rho: 0.05                 # ignore rule: expected pixel correlation floor
   ignore_min_fwhm: 0.3
+  point_label_fwhm: 0.5            # single molecules: label disc diameter in FWHM
   max_domains: 600                 # per rendered crop (memory guard)
 
 # weight = % of scenes; d_fwhm = domain diameter (or emitter spacing for points) in PSF FWHM
