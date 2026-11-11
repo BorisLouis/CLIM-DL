@@ -184,3 +184,5 @@ logs/
 !reports/**/*.png
 !reports/**/*.gif
 !tests/test_*.py
+!clim_dl/data/
+!clim_dl/data/*.py
