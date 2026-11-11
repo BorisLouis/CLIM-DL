@@ -1,0 +1,13 @@
+# Output heads (Step 2). weight 0 switches a head off.
+hr_factor: 4
+targets:
+  boundary_sigma: 1.0      # Gaussian softening of the 1-px boundary target, hi-res px
+  ignore_band: 2           # hi-res px around ignored domains without boundary supervision
+heads:
+  semantic: {weight: 1.0, classes: 3, dice_weight: 1.0}          # background / fluctuating / static
+  boundary: {weight: 2.0, pos_weight: null, focal_gamma: 0.0, dice_weight: 1.0}   # hi-res
+  corr_sr:  {weight: 1.0, grad_weight: 1.0}                      # hi-res
+  ntraps:   {weight: 0.0}                                        # switched off for now (human, Gate 2); target is still generated
+metrics:
+  boundary_tolerances: [0.5, 1]   # native px (= 2 and 4 hi-res px)
+  val_score: [pq, boundary_f1_0.5]  # checkpoint metric = mean of these
