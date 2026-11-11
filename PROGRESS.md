@@ -1,0 +1,61 @@
+# PROGRESS.md
+
+**Status:** Gate 1 APPROVED and committed (2026-11-11). WAITING for the human to say "go to Step 2". Do NOT start Step 2 before that.
+
+## Environment
+- Branch: `DL_agent` (the human created this one; AGENTS.md says `Clim_Agent`; using `DL_agent`).
+- `CLIM_DATA_DIR=E:\Boris_CLIM\training_data` (writable, ~947 GB free on E:, quota 200 GB). Not set
+  as a system env var: set it in the shell before running scripts.
+- Python 3.13 venv in `.venv/`; torch 2.6.0+cu124. GPU RTX 4060 8 GB (note: ~7 GB VRAM was
+  already in use by other processes on 2026-11-11, check `nvidia-smi` before long jobs).
+- Max wall-clock per training run: 4 h (start with 1–2 h tests).
+- Reports/large scratch outputs: `E:\Boris_CLIM\results`.
+
+## Answers to open questions (2026-11-11)
+- Q1 Movies 250² or 500² px, exposure 10–50 ms, 30–100 fps, 100–5000 frames, EMCCD (validation)
+  and sCMOS (current). NA 0.6–1.4. Pixel size not given → model must be scale-agnostic;
+  σ_PSF sampled U[0.9, 3.5] px.
+- Q2 RTX 4060 8 GB; data ≤ 200 GB; training tests 1–2 h first.
+- Q3 Human runs validation himself; format `.tif`. No experimental data in this repo.
+- Q4 Static (non-fluctuating) grains: separate class if possible → GT `semantic` map
+  0 = background, 1 = fluctuating, 2 = static emitter. Instances only for fluctuating domains.
+- Q5 Partially correlated neighbours are ONE domain if their (noise-free) traces correlate ≥ 0.5.
+- Q6 Super-resolution factor 4.
+- Q7 Use `pre-trained/default.model` if a baseline is needed; ask later if required.
+
+## Decisions
+- No commits until the human approves (kickoff prompt). No push.
+- Student code untouched (not moved to `legacy/` yet).
+
+## Audit fixes log (new code in `clim_dl/`; student code untouched)
+- A1/A3: `simulate()` returns a `Sample` with one schema (video, instance/semantic/boundary/corr/ntraps maps, domain table).
+- A2: static grains are never instances (semantic class 2); silent/noise-only have empty GT (tested).
+- A4: single molecules are a scenario (`points` geometry, binary blinking).
+- A5/A6: one explicit `np.random.Generator`; switching parametrised by tau_c and duty cycle.
+- A8: camera model = Poisson shot noise on signal+background, EM excess noise, read noise, offset, gain, hot pixels.
+- A9: 4 sub-steps per frame, averaged at render time (also used for temporal binning).
+- A10: sigma_PSF U[0.9, 3.5] px, domain size sampled in FWHM units, magnification via zoom.
+- A11: Voronoi on a padded domain, cropped (no missing border grains).
+- A12: neighbour communication (Q5 merge rule), global drift, lateral drift, out-of-focus haze.
+- A13: GPU renderer `video = traces @ footprints`, no per-frame loops.
+- A14: eps log-U[0.01, 0.5], lambda log-U[1, 200] (covers the paper's values).
+- Not fixed yet (Step 3): B1-B12 training/model issues. A7: student code left as is.
+
+## Next action
+Wait for "go to Step 2". Bank: 5000/300/300 scenes (0.91 GB) + 600 pre-rendered val/test (8.3 GB). Known shortfalls (accepted): domains < 1 FWHM rare; fSNR saturates ~5-15; amplitude broader than real data (human decision).
+Report open questions 3-7 (ignore rule, single-molecule labels, corr_hr trends, mix, pixel size) are still unanswered: raise them at Step 2.
+
+## Step 1 smoke test and estimates (2026-11-11)
+- Smoke: 22 full-size scenes (1024² labels, 2048 frames ×4 sub-steps) in 5 s with 4 workers, 4 MB total.
+- Estimate for the bank (5 000 train + 300 val + 300 test): ~1 GB of scenes, ~25 min generation.
+- Rendering throughput at 128²×500 on the RTX 4060: 27 samples/s (GT without corr_hr), 15/s (full GT).
+- Pre-rendered val/test: estimated 5–10 GB, ~10 min.
+
+## Gate 1 review round 1 (2026-11-11)
+- Black GIF speckles = GIF delta-frame transparency (viewer artefact). Fixed in `clim_dl/viz.py::save_gif`; GIFs rebuilt.
+- Renderer: offset floor (>= 6 read-noise sigmas in ADU) so no pixel reads 0. Stored val/test predate it.
+- Human: typical (max-min)/median of a grain is 10-20 %; plan for a few % and for larger. Not much sub-FWHM for now.
+  Current sim median is 0.50 -> retune amplitude and regenerate bank + val/test AFTER the human confirms.
+- Human decision: do NOT retune amplitude or regenerate (keeps sim broader than experiment). Hot pixels reduced:
+  rate log-U[1e-5, 3e-4] in 30 % of samples (on-the-fly rendering only; stored val/test keep the old rate and offsets).
+- Val/test re-rendered with offset floor + fewer hot pixels (0/600 movies with zero or saturated pixels). `SceneBank` now takes render settings from the current config. Report figures rebuilt. Still WAITING FOR GATE 1 APPROVAL.
