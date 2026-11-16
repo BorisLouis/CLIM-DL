@@ -1,6 +1,6 @@
 # PROGRESS.md
 
-**Status:** Gate 2 APPROVED and committed (2026-11-12). WAITING for the human to say "go to Step 3". Do NOT start Step 3 before that.
+**Status:** Step 3 done, Gate 3 report written (2026-11-16), NOT committed. WAITING for the human to approve Gate 3 / commit and to say "go to Step 4". Do NOT start Step 4 before that.
 
 ## Environment
 - Branch: `DL_agent` (the human created this one; AGENTS.md says `Clim_Agent`; using `DL_agent`).
@@ -73,3 +73,19 @@ Report open questions 3-7 (ignore rule, single-molecule labels, corr_hr trends, 
   boundary F1 tolerances 0.5 and 1 native px; checkpoint score = mean(PQ, bF1@0.5px).
 - Model A cluster map = threshold boundary + invert + label (bwlabel equivalent), `instances_from_boundary(fill=False)`;
   watershed fill optional. Human may run MATLAB CLIM himself for comparison (not our task).
+
+## Step 3 (2026-11-15/16, human said "go for Step 3")
+- Human wishes: raw (x,y,t) stack end to end; correlation input and UNet not required -> both are config switches (off / convs);
+  architecture must scale to a bigger GPU (Colab) -> size is YAML only (`configs/model_a.yaml` has a large preset).
+- New: `clim_dl/models/` (normalise, corr_frontend, convlstm, decoders, net=ClimNet), `losses/discriminative.py`,
+  `inference/cluster.py` + `predict.py`, `baselines/clim.py` (CLIM port) + `b0.py`, `clim_dl/train.py`, `scripts/train.py`,
+  `scripts/bench_models.py`, `scripts/eval_baselines.py`, `scripts/report_step3.py`, `tests/test_models.py` (35 tests pass).
+- Overfit one batch (500 it, ~5 min each): A convs bF1@0.5 0.90 / PQ 0.71; B ARI 0.96 / PQ 0.81. Runs in `runs/overfit_*`.
+- Speed: 0.58 M params; inference 512², T=2000: 2.1 s / 4.5 GB; train step 128²: 0.6-1.7 s, <= 2.7 GB.
+- Baselines on val (samples with domains): CLIM port PQ 0.33 / ARI 0.34 (4.4 s per movie); B0 PQ 0.11; crude watershed PQ 0.14.
+- Run GPU benchmarks alone: sharing the GPU makes Windows spill VRAM to shared memory (10x slower).
+- In Git Bash there is no `python`; use `.venv/Scripts/python.exe`. Heredoc edit scripts: write to scratchpad, then run.
+- Gate 3 answers (human, 2026-11-16): watershed-filled variant allowed as 2nd column in Step 4; boundary quality is the
+  priority (must match or beat the student's model); CLIM port threshold 0.40 is like MATLAB, leave threshold selection
+  unchanged for now; model B stays at camera resolution until proven a realistic route; no student-checkpoint comparison.
+- Step 4 plan: baselines on test -> A 1 h -> B 1 h -> ablations (corr input, UNet) 1 h each -> best A and B 4 h each.
