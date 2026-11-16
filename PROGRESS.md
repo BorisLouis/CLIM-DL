@@ -1,6 +1,6 @@
 # PROGRESS.md
 
-**Status:** Step 3 done, Gate 3 report written (2026-11-16), NOT committed. WAITING for the human to approve Gate 3 / commit and to say "go to Step 4". Do NOT start Step 4 before that.
+**Status:** Gate 3 approved and committed (2026-11-16, 6 commits up to 9e18b37, not pushed). WAITING for the human to say "go to Step 4". Do NOT start Step 4 before that.
 
 ## Environment
 - Branch: `DL_agent` (the human created this one; AGENTS.md says `Clim_Agent`; using `DL_agent`).
