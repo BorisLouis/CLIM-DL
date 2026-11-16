@@ -40,7 +40,7 @@ def build_targets(batch: dict, boundary_sigma: float = 1.0, ignore_band: int = 2
     ign = (inst_hr < 0).float().unsqueeze(1)
     if ignore_band > 0:          # no boundary supervision on and right next to ignored domains
         ign = F.max_pool2d(ign, 2 * ignore_band + 1, stride=1, padding=ignore_band)
-    t = dict(semantic=batch["semantic"].long(),
+    t = dict(semantic=batch["semantic"].long(), semantic_hr=batch["semantic_hr"].long(),
              boundary=soft_boundary(batch["boundary_hr"], boundary_sigma),
              boundary_mask=(ign < 0.5),
              ntraps=batch["ntraps_map"].float(),

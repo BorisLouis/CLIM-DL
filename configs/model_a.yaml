@@ -1,0 +1,25 @@
+# Model A: ConvLSTM segmentation on the raw (x, y, t) stack. Small preset (RTX 4060, 8 GB).
+name: model_a_small
+seed: 0
+model:
+  heads: [semantic, boundary, corr_sr]
+  temporal: convlstm
+  stem_channels: 16
+  t_stride: 4          # frames merged by the learned temporal stem (no frame is skipped)
+  hidden: 32
+  lstm_layers: 2
+  bidirectional: true
+  max_steps: 64        # ConvLSTM steps; longer movies are averaged in feature space. null = no limit
+  chunk_steps: 8       # steps per gradient-checkpoint segment (memory)
+  tbptt_chunks: null   # null = back-propagate through the whole sequence
+  decoder: convs       # convs | unet
+  width: 48
+  corr_input: false    # true adds neighbour correlations (5x5 window, bins 1 and 4) as input
+  hr_scale: 4
+  semantic_scale: 4    # foreground/static classes on the x4 grid too (1 = camera grid)
+heads_config: configs/heads.yaml
+scenarios_config: configs/scenarios.yaml
+train: {iters: 300, batch_size: 4, lr: 2.0e-3, weight_decay: 1.0e-4, amp: true, grad_clip: 1.0, warmup: 20}
+
+# Large preset for a bigger GPU (Colab): same code and checkpoint format.
+# model: {stem_channels: 32, hidden: 64, lstm_layers: 3, max_steps: 256, width: 96, decoder: unet}
