@@ -11,6 +11,7 @@ import pandas as pd
 import torch
 
 from clim_dl import data_dir
+from clim_dl.runs import find_run
 from clim_dl.baselines.clim import clim_segment
 from clim_dl.data.dataset import PrerenderedDataset
 from clim_dl.inference.predict import instances_from_outputs
@@ -23,6 +24,11 @@ RUNS = {"a_1h": "A raw stack, 1 h", "a_corr_1h": "A + correlation input, 1 h", "
 FINAL_A, FINAL_B = ("a_4h", "a_fix_1h", "a_1h"), ("b_4h", "b_1h")
 NEGATIVES = ["silent", "noise_only"]
 COLS = {"ap50": "AP@0.5", "ap75": "AP@0.75", "pq": "PQ", "ari": "ARI", "bf1_05": "bF1@0.5px", "bf1_1": "bF1@1px"}
+
+
+def _run(name):
+    """Run folder by short name (a non-existing path if missing, so .exists() checks still work)."""
+    return find_run(name) or data_dir() / "runs" / "_missing" / name
 
 
 def off(ax):
@@ -74,7 +80,6 @@ def run_model(run: Path, video, dev):
 
 def panel(samples, runs, path: Path, dev, dpi=58):
     """One row per sample: input | classical corrMap | GT | A boundary | A clusters | A watershed | corr_sr | target | B."""
-    root = data_dir() / "runs"
     cols = ["input mean", "classical corrMap", "GT clusters (x4)", "A: boundary (x4)", "A: clusters", "A: + watershed",
             "A: corr_sr (x4)", "corr_sr target", "B: clusters"]
     fig, ax = plt.subplots(len(samples), len(cols), figsize=(2 * len(cols), 2.05 * len(samples)), squeeze=False)
@@ -84,7 +89,7 @@ def panel(samples, runs, path: Path, dev, dpi=58):
                (clim_segment(v.to(dev))["corr_map"], dict(cmap="viridis", vmin=0, vmax=1)),
                (instance_rgb(s.gt["instance_hr"].numpy()), {})]
         if runs.get("A"):
-            o = run_model(root / runs["A"], v, dev)
+            o = run_model(_run(runs["A"]), v, dev)
             ims += [(torch.sigmoid(o["boundary"][0, 0]).cpu().numpy(), dict(cmap="gray", vmin=0, vmax=1)),
                     (instance_rgb(instances_from_outputs(o)[0]), {}),
                     (instance_rgb(instances_from_outputs(o, fill=True, rescue=True)[0]), {}),
@@ -93,7 +98,7 @@ def panel(samples, runs, path: Path, dev, dpi=58):
             ims += [None] * 4
         ims.append((s.gt["corr_hr"].float().numpy(), dict(cmap="viridis", vmin=0, vmax=1)))
         if runs.get("B"):
-            o = run_model(root / runs["B"], v, dev)
+            o = run_model(_run(runs["B"]), v, dev)
             ims.append((instance_rgb(instances_from_outputs(o, **runs.get("B_kw", {}))[0]), {}))
         else:
             ims.append(None)
@@ -113,14 +118,14 @@ def step4(out: Path):
     out.mkdir(parents=True, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     lines = []
-    runs = [k for k in RUNS if (root / "runs" / k / "val.csv").exists()]
+    runs = [k for k in RUNS if (_run(k) / "val.csv").exists()]
 
     # ---- training curves ----------------------------------------------------------------------------
     fig, ax = plt.subplots(1, 4, figsize=(15.5, 3.6))
     info = []
     for k in runs:
-        lg = pd.read_csv(root / "runs" / k / "log.csv")
-        va = pd.read_csv(root / "runs" / k / "val.csv")
+        lg = pd.read_csv(_run(k) / "log.csv")
+        va = pd.read_csv(_run(k) / "val.csv")
         va = va[va["scenario"] == "ALL"]
         ax[0].semilogy(lg["time"] / 60, lg["loss"].rolling(50, min_periods=1).mean(), label=RUNS[k])
         for a_, c in zip(ax[1:], ("score", "pq", "bf1_05")):
@@ -157,7 +162,7 @@ def step4(out: Path):
     pick = {"A": next((k for k in FINAL_A if k in runs), None), "B": next((k for k in FINAL_B if k in runs), None)}
     if pick["B"]:
         import yaml
-        pick["B_kw"] = yaml.safe_load((root / "runs" / pick["B"] / "config.yaml").read_text()).get("predict", {})
+        pick["B_kw"] = yaml.safe_load((_run(pick["B"]) / "config.yaml").read_text()).get("predict", {})
     test = PrerenderedDataset(root, "test")
     ti = pd.DataFrame(test.index)
     ex, bad = [], []

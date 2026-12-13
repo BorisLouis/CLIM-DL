@@ -2,7 +2,7 @@
 
 Driven by a YAML config + seed. Writes config, run info, `log.csv` (training), `val.csv` (fixed
 validation subset, per scenario), `best.pt` (EMA weights, best validation score) and `last.pt`
-(for resuming) to CLIM_DATA_DIR/runs/<name>/.
+(for resuming) to CLIM_DATA_DIR/runs/<model_A|model_B>/<date>_<name>/ (see clim_dl/runs.py).
 AdamW, warm-up + cosine per iteration, AMP, gradient clipping, EMA, curriculum, optional time budget.
 """
 from __future__ import annotations
@@ -22,6 +22,7 @@ import yaml
 from . import data_dir
 from . import metrics as M
 from .data.bank import SceneBank, run_info
+from .runs import find_run, model_group, new_run_dir
 from .data.dataset import PrerenderedDataset, RenderLoader, collate
 from .inference.predict import instances_from_outputs
 from .losses import MultiTaskLoss
@@ -147,9 +148,10 @@ def fit(cfg: dict, overfit: bool = False, device: str | None = None, resume: boo
     np.random.seed(seed)
     heads = load_config(cfg.get("heads_config", "configs/heads.yaml"))
     scen = load_config(cfg.get("scenarios_config", "configs/scenarios.yaml"))
-    run = data_dir() / "runs" / cfg["name"]
+    prev = find_run(cfg["name"]) if resume else None
+    resume = prev is not None and (prev / "last.pt").exists()
+    run = prev if resume else new_run_dir(cfg["name"], model_group(cfg) + ("/dev" if overfit else ""))
     run.mkdir(parents=True, exist_ok=True)
-    resume = resume and (run / "last.pt").exists()
     if not resume:
         (run / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
         (run / "info.json").write_text(json.dumps(run_info(cfg, overfit=overfit), indent=1, default=str))

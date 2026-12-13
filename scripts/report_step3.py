@@ -11,6 +11,7 @@ import pandas as pd
 import torch
 
 from clim_dl import data_dir
+from clim_dl.runs import find_run
 from clim_dl import metrics as M
 from clim_dl.baselines.b0 import b0_instances
 from clim_dl.baselines.clim import clim_segment
@@ -28,6 +29,11 @@ SCENARIOS = ("film_baseline", "film_irregular", "film_sparse", "shaped_emitters"
 NEGATIVES = ["silent", "noise_only"]
 
 
+def _run(name):
+    """Run folder by short name (a non-existing path if missing, so .exists() checks still work)."""
+    return find_run(name) or data_dir() / "runs" / "_missing" / name
+
+
 def off(ax):
     ax.set_xticks([]); ax.set_yticks([])
 
@@ -39,7 +45,7 @@ def step3(out: Path):
     dev = "cuda" if torch.cuda.is_available() else "cpu"
 
     # ---- overfit-one-batch curves ----------------------------------------------------------------
-    logs = {k: pd.read_csv(root / "runs" / k / "log.csv") for k in RUNS if (root / "runs" / k / "log.csv").exists()}
+    logs = {k: pd.read_csv(_run(k) / "log.csv") for k in RUNS if (_run(k) / "log.csv").exists()}
     fig, ax = plt.subplots(1, 4, figsize=(15.5, 3.6))
     for k, d in logs.items():
         e = d.dropna(subset=["pq"])
@@ -63,7 +69,7 @@ def step3(out: Path):
     batch = to_device(fixed_batch(bank, scen, 4, 96, 300, dev, 0), dev)
     outs = {}
     for k in ("overfit_a_convs", "overfit_b"):
-        m = ClimNet.load(root / "runs" / k / "last.pt", dev).eval()
+        m = ClimNet.load(_run(k) / "last.pt", dev).eval()
         with torch.no_grad(), torch.autocast(dev, dtype=torch.float16, enabled=dev == "cuda"):
             outs[k] = {n: v.float() for n, v in m(batch["video"]).items()}
     pa = instances_from_outputs(outs["overfit_a_convs"])

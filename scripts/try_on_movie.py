@@ -23,16 +23,16 @@ from clim_dl import data_dir
 from clim_dl.inference.predict import instances_from_outputs
 from clim_dl.io_movie import read_movie
 from clim_dl.models import ClimNet
+from clim_dl.runs import run_dir
 from clim_dl.viz import _stretch, instance_rgb, plt
 
 BANDWIDTH_B = 1.25            # mean-shift bandwidth of model B (chosen on the validation set)
 
 
 def load_models(a="a_4h", b="b_4h", dev=None):
-    """Checkpoints from CLIM_DATA_DIR/runs/<name>/best.pt. Pass 'none' to skip a model."""
+    """Checkpoints <run>/best.pt; run found by name via clim_dl.runs.run_dir. Pass 'none' to skip a model."""
     dev = dev or ("cuda" if torch.cuda.is_available() else "cpu")
-    runs = data_dir() / "runs"
-    ld = lambda n: ClimNet.load(runs / n / "best.pt", dev).eval() if n != "none" else None
+    ld = lambda n: ClimNet.load(run_dir(n) / "best.pt", dev).eval() if n != "none" else None
     return dict(A=ld(a), B=ld(b), dev=dev)
 
 

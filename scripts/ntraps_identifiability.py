@@ -18,6 +18,7 @@ import torch
 import torch.nn as nn
 
 from clim_dl import data_dir
+from clim_dl.runs import new_run_dir
 from clim_dl.metrics import ntraps_metrics
 from clim_dl.sim.blinking import bin_frames, quantum_yield, simulate_n_active
 from clim_dl.sim.scene import log_uniform
@@ -76,7 +77,7 @@ def main():
     if a.smoke:
         a.n_train, a.n_test, a.epochs = 2000, 500, 1
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    run = data_dir() / "runs" / ("ntraps_ident_smoke" if a.smoke else "ntraps_ident")
+    run = new_run_dir("ntraps_ident_smoke" if a.smoke else "ntraps_ident", "ntraps_ident")
     run.mkdir(parents=True, exist_ok=True)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

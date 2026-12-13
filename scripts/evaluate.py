@@ -13,6 +13,7 @@ import torch
 import yaml
 
 from clim_dl import data_dir
+from clim_dl.runs import run_dir
 from clim_dl.data.dataset import PrerenderedDataset, collate
 from clim_dl.models import ClimNet
 from clim_dl.train import evaluate_rows, to_device
@@ -47,13 +48,13 @@ def evaluate(run: Path, split: str, limit: int | None = None, ckpt: str = "best.
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", required=True, help="run name in CLIM_DATA_DIR/runs")
+    ap.add_argument("--run", required=True, help="run name (newest match under CLIM_DATA_DIR/runs, see clim_dl/runs.py)")
     ap.add_argument("--split", default="test")
     ap.add_argument("--out", required=True)
     ap.add_argument("--limit", type=int)
     ap.add_argument("--ckpt", default="best.pt")
     a = ap.parse_args()
-    df = evaluate(data_dir() / "runs" / a.run, a.split, a.limit, a.ckpt)
+    df = evaluate(run_dir(a.run), a.split, a.limit, a.ckpt)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(a.out, index=False)
     d = df[df["n_gt"] > 0]

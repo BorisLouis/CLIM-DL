@@ -114,3 +114,11 @@ Report open questions 3-7 (ignore rule, single-molecule labels, corr_hr trends, 
 - Known failures: single crystal filling the whole field of view (predicted as background), sub-FWHM domains, corr_sr lacks boundary lines.
 - Gate 4 open questions: default cluster map (filled vs threshold+label), keep model B?, full-field crystal label, extra 4 h for A?
 - 40 tests pass. Report figures: `PYTHONPATH=scripts python scripts/make_report.py --step 4` (needs the GPU free).
+
+## Housekeeping (2026-12-13)
+- Commit 1d241cf = end of first training round; model A works well on real data, B over-segments (next: investigate B).
+- Runs reorganised: `CLIM_DATA_DIR/runs/<model_A|model_B|ntraps_ident>/<date>_<name>/` (dev/ for smoke + overfit).
+  `clim_dl/runs.py` (find_run/new_run_dir); train.py never overwrites (adds _v2); scripts still take short names
+  (`--run a_4h` = newest match). See `runs/README.md`.
+- `scripts/export_examples.py --n 5`: example training movies (TIF + GIF + GT + panel) per scenario ->
+  `CLIM_DATA_DIR/examples/train_<date>/`.
