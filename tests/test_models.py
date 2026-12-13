@@ -180,3 +180,98 @@ def test_overfit_one_batch_reduces_the_loss():
             opt.step()
             losses.append(float(loss))
         assert losses[-1] < 0.8 * losses[0]
+
+
+# ---- Step 4: training utilities ----------------------------------------------------------------------
+def test_seeded_watershed_separates_domains_through_a_gap():
+    from clim_dl.inference.watershed import instances_from_boundary
+    fg = np.ones((40, 80), bool)
+    b = np.zeros((40, 80), np.float32)
+    b[:, 40] = 1
+    b[18:22, 40] = 0                                             # 4 px gap in the boundary line
+    assert instances_from_boundary(fg, b).max() == 1             # threshold + label merges the two halves
+    ws = instances_from_boundary(fg, b, fill="seeded")
+    assert ws.max() == 2 and ws[5, 10] != ws[5, 70]
+
+
+def test_ema_follows_the_model_and_curriculum_raises_the_lower_limits():
+    from types import SimpleNamespace
+    from clim_dl.data.dataset import RenderLoader
+    from clim_dl.train import EMA
+    m = ClimNet(**TINY)
+    ema = EMA(m, 0.9)
+    w0 = next(ema.model.parameters()).clone()
+    with torch.no_grad():
+        for p in m.parameters():
+            p.add_(1.0)
+    for _ in range(200):
+        ema.update(m)
+    assert torch.allclose(next(ema.model.parameters()), w0 + 1, atol=1e-3)
+    ld = RenderLoader(SimpleNamespace(cfg={}), cfg={})
+    sc, rng = SimpleNamespace(meta=dict(fsnr=[0.3, 20], d_fwhm=[0.4, 6])), np.random.default_rng(0)
+    assert ld._easy(sc, rng) == {}
+    ld.ease = 1.0
+    draws = [ld._easy(sc, rng) for _ in range(200)]
+    assert min(d["fsnr"] for d in draws) >= 0.3 * (20 / 0.3) ** 0.6 - 1e-6 and max(d["fsnr"] for d in draws) <= 20
+    assert min(d["d_fwhm"] for d in draws) >= 0.4 * 15 ** 0.6 - 1e-6
+
+
+def test_evaluate_rows_is_perfect_for_ideal_outputs():
+    from clim_dl.train import evaluate_rows
+    cfg = load_config("configs/scenarios.yaml")
+    batch = collate([simulate(cfg, np.random.default_rng(3), scenario="film_uniform", device="cpu", H=64, T=40, d_fwhm=4)])
+    onehot = lambda x: torch.nn.functional.one_hot(x.long(), 3).permute(0, 3, 1, 2).float()
+    out = dict(semantic=onehot(batch["semantic_hr"]), boundary=(batch["boundary_hr"].float().unsqueeze(1) - 0.5) * 20)
+    r = evaluate_rows(out, batch)[0]
+    assert r["bf1_1"] > 0.95 and r["iou_fluct"] > 0.99 and r["pq"] > 0.6
+
+
+@pytest.mark.skipif("CLIM_DATA_DIR" not in __import__("os").environ, reason="needs the scene bank")
+def test_fit_writes_checkpoints_and_resumes():
+    from clim_dl import data_dir
+    from clim_dl.train import fit
+    cfg = dict(name="_pytest_fit", seed=0, model=dict(TINY),
+               train=dict(iters=2, batch_size=1, n_val=0, max_voxels=64 * 64 * 50, amp=False, log_every=1))
+    run = fit(cfg, device="cpu")
+    assert (run / "best.pt").exists() and len((run / "log.csv").read_text().splitlines()) == 3
+    cfg["train"]["iters"] = 3
+    fit(cfg, device="cpu", resume=True)
+    d = torch.load(run / "last.pt", weights_only=True)
+    assert d["iters"] == 3 and len((run / "log.csv").read_text().splitlines()) == 4
+    ClimNet.load(run / "best.pt")
+    __import__("shutil").rmtree(data_dir() / "runs" / "_pytest_fit")
+
+
+def test_rescue_keeps_an_emitter_that_the_boundary_covers_completely():
+    import numpy as np
+    from clim_dl.inference.watershed import instances_from_boundary
+    fg = np.zeros((32, 32), bool)
+    fg[4:8, 4:8] = True                       # tiny emitter: every pixel is boundary
+    fg[14:30, 14:30] = True                   # large domain with a real interior
+    b = np.zeros((32, 32), np.float32)
+    b[4:8, 4:8] = 1.0
+    b[14, 14:30] = b[29, 14:30] = b[14:30, 14] = b[14:30, 29] = 1.0
+    assert instances_from_boundary(fg, b).max() == 1
+    out = instances_from_boundary(fg, b, fill=True, rescue=True)
+    assert out.max() == 2 and out[5, 5] > 0 and out[5, 5] != out[20, 20]
+    assert instances_from_boundary(np.zeros((8, 8), bool), np.zeros((8, 8), np.float32), rescue=True).max() == 0
+
+
+def test_read_spe_v2_and_v3_roundtrip(tmp_path):
+    import struct
+    import numpy as np
+    from clim_dl.io_movie import read_movie, spe_info
+    v = np.random.default_rng(0).integers(0, 4000, (7, 12, 10)).astype(np.uint16)
+    h = bytearray(4100)
+    struct.pack_into("<h", h, 108, 3); struct.pack_into("<H", h, 42, 10); struct.pack_into("<H", h, 656, 12)
+    struct.pack_into("<i", h, 1446, 7); struct.pack_into("<f", h, 1992, 2.5)
+    (tmp_path / "a.spe").write_bytes(bytes(h) + v.tobytes())
+    assert np.array_equal(read_movie(tmp_path / "a.spe"), v) and spe_info(tmp_path / "a.spe")["frames"] == 7
+    xml = ('<SpeFormat xmlns="http://www.princetoninstruments.com/spe/2009" version="3"><DataFormat>'
+           '<DataBlock type="Frame" count="7" pixelFormat="MonochromeUnsigned16" size="240" stride="240">'
+           '<DataBlock type="Region" width="10" height="12" stride="240"/></DataBlock></DataFormat></SpeFormat>')
+    h = bytearray(4100)
+    struct.pack_into("<f", h, 1992, 3.0); struct.pack_into("<Q", h, 678, 4100 + v.nbytes)
+    (tmp_path / "b.spe").write_bytes(bytes(h) + v.tobytes() + xml.encode())
+    assert np.array_equal(read_movie(tmp_path / "b.spe"), v)
+    assert read_movie(tmp_path / "b.spe", frames=3).shape == (3, 12, 10)

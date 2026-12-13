@@ -35,16 +35,29 @@ class RenderLoader:
     """Infinite-style iterator over rendered training batches.
 
     max_voxels caps batch_size * T * H * H (VRAM guard): T is reduced for large crops.
+    max_pixels caps batch_size * H * H: the batch is made smaller for large crops.
     """
 
     def __init__(self, bank: SceneBank, batch_size: int = 4, device: str = "cuda", seed: int = 0,
                  batches_per_epoch: int = 1000, gt: str = "full", num_workers: int = 0,
-                 max_voxels: float = 6e7, cfg: dict | None = None):
+                 max_voxels: float = 6e7, cfg: dict | None = None,
+                 max_pixels: float | None = None):
         self.bank, self.cfg = bank, cfg or bank.cfg
         self.bs, self.device, self.gt = batch_size, device, gt
         self.n_batches, self.max_voxels = batches_per_epoch, max_voxels
         self.seed, self.epoch = seed, 0
         self.num_workers = num_workers
+        self.max_pixels = max_pixels   # caps batch_size * H * H: fewer samples per batch for large crops
+        self.ease = 0.0          # curriculum: 1 = easiest (high fSNR, large domains), 0 = full mixture
+
+    def _easy(self, sc, rng) -> dict:
+        kw, e = {}, float(self.ease)
+        if e > 0:
+            for k in ("fsnr", "d_fwhm"):
+                lo, hi = sc.meta[k]
+                if hi > lo > 0:
+                    kw[k] = log_uniform(rng, lo * (hi / lo) ** (0.6 * e), hi)
+        return kw
 
     def __len__(self):
         return self.n_batches
@@ -61,8 +74,10 @@ class RenderLoader:
             H = int(rng.choice(rc["crop_sizes"]))
             tb = int(rng.choice(rc["time_bin"]))
             T = int(round(log_uniform(rng, *rc["n_frames"])))
-            T = max(rc["n_frames"][0], min(T, int(self.max_voxels / (self.bs * H * H))))
-            samples = [render(sc, sample_render_params(sc, self.cfg, rng, H=H, T=T, time_bin=tb),
+            bs = self.bs if not self.max_pixels else max(1, min(self.bs, int(self.max_pixels / (H * H))))
+            items = items[:bs]
+            T = max(rc["n_frames"][0], min(T, int(self.max_voxels / (bs * H * H))))
+            samples = [render(sc, sample_render_params(sc, self.cfg, rng, H=H, T=T, time_bin=tb, **self._easy(sc, rng)),
                               self.cfg, device=self.device, gt=self.gt) for _, sc in items]
             yield collate(samples, [i for i, _ in items])
 

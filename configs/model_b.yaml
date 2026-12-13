@@ -15,7 +15,7 @@ model:
   emb_dim: 16
   emb_scale: 1         # 4 = embedding on the x4 grid
 embedding_loss: {weight: 1.0, delta_v: 0.5, delta_d: 1.5, radius: 3}
-predict: {bandwidth: 0.75, cluster_method: meanshift}
+predict: {bandwidth: 1.25, cluster_method: meanshift}   # 1.25 from a sweep on val (b_1h)
 heads_config: configs/heads.yaml
 scenarios_config: configs/scenarios.yaml
-train: {iters: 300, batch_size: 4, lr: 2.0e-3, weight_decay: 1.0e-4, amp: true, grad_clip: 1.0, warmup: 20}
+train: {iters: 300, batch_size: 4, max_voxels: 4.0e+7, lr: 2.0e-3, weight_decay: 1.0e-4, amp: true, grad_clip: 1.0, warmup: 20}

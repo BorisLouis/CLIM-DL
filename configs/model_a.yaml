@@ -19,7 +19,7 @@ model:
   semantic_scale: 4    # foreground/static classes on the x4 grid too (1 = camera grid)
 heads_config: configs/heads.yaml
 scenarios_config: configs/scenarios.yaml
-train: {iters: 300, batch_size: 4, lr: 2.0e-3, weight_decay: 1.0e-4, amp: true, grad_clip: 1.0, warmup: 20}
+train: {iters: 300, batch_size: 4, max_voxels: 4.0e+7, lr: 2.0e-3, weight_decay: 1.0e-4, amp: true, grad_clip: 1.0, warmup: 20}
 
 # Large preset for a bigger GPU (Colab): same code and checkpoint format.
 # model: {stem_channels: 32, hidden: 64, lstm_layers: 3, max_steps: 256, width: 96, decoder: unet}

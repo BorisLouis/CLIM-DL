@@ -1,6 +1,7 @@
 # PROGRESS.md
 
-**Status:** Gate 3 approved and committed (2026-11-16, 6 commits up to 9e18b37, not pushed). WAITING for the human to say "go to Step 4". Do NOT start Step 4 before that.
+**Status:** WAITING FOR GATE 4 APPROVAL (2026-11-17). Report in `reports/step4/REPORT.md`. Step 4 code and report are NOT committed (commit only after the human approves). Do NOT start Step 5 before "go to Step 5".
+esults\logs\step4_chain.done` when finished). Then: `make_report.py --step 4`, REPORT.md, pytest, STOP for Gate 4 (no commit before approval).
 
 ## Environment
 - Branch: `DL_agent` (the human created this one; AGENTS.md says `Clim_Agent`; using `DL_agent`).
@@ -89,3 +90,27 @@ Report open questions 3-7 (ignore rule, single-molecule labels, corr_hr trends, 
   priority (must match or beat the student's model); CLIM port threshold 0.40 is like MATLAB, leave threshold selection
   unchanged for now; model B stays at camera resolution until proven a realistic route; no student-checkpoint comparison.
 - Step 4 plan: baselines on test -> A 1 h -> B 1 h -> ablations (corr input, UNet) 1 h each -> best A and B 4 h each.
+## Step 4 (2026-11-16, human said "go to Step 4"; plan approved)
+- Human decisions: boundary quality first (match/beat the student's model); watershed variant reported next to
+  threshold + label; model B stays at camera resolution; no student comparison; no experimental data.
+- New: `clim_dl/train.py` (EMA, val on 48 fixed val samples -> `val.csv`, `best.pt`, curriculum 30 %, `--hours`
+  budget, `--resume`), `scripts/evaluate.py` (test CSV; `ws_*` = seeded watershed), `scripts/report_step4.py`,
+  `instances_from_boundary(fill="seeded")`, `RenderLoader(max_pixels=...)`. 39 tests pass.
+- Baselines on test (300, done): `reports/step4/baselines_test.csv`. CLIM port PQ 0.415 / ARI 0.408, B0 PQ 0.20.
+- Speed lesson: varying batch shapes made the CUDA cache grow past 8 GB (4 s/it). Fix = `empty_cache()` on shape
+  change + smaller batch for large crops. Now ~1.2 s/it (~3 000 it/h), 4.1 GB.
+- Run names (fixed, used by report_step4.py): a_1h, b_1h, a_corr_1h, a_unet_1h, a_fix_1h, a_4h, b_4h.
+  Launch: `scripts/train.py --config configs/model_a.yaml --name a_1h --hours 1`; then
+  `scripts/evaluate.py --run a_1h --out reports/step4/a_1h_test.csv`. One GPU job at a time.
+- 1 h results on test (samples with domains; PQ / ARI / bF1@0.5px): CLIM port 0.35/0.34/0.27, B0 0.12/0.15/0.13,
+  a_1h threshold+label 0.51/0.50/0.54, a_1h watershed fill + rescue 0.60/0.71/0.72, b_1h 0.26/0.49/0.43,
+  a_corr_1h 0.31/0.29/0.26, a_unet_1h 0.33/0.32/0.33 (both ablations worse at 1 h -> final A = raw stack, convs decoder).
+- `ws_*` columns are now watershed fill (`fill=True`) + `rescue=True` (isolated foreground region without a cluster
+  becomes one cluster; fixes single molecules, PQ 0.02 -> 0.45). Seeded watershed was worse on val, no longer reported.
+- Model B: mean-shift bandwidth 1.25 (val sweep: PQ 0.26 -> 0.34), set in `configs/model_b.yaml`; over-segments films ~4x.
+- evaluate.py bug fixed (duplicate `n_gt` key). report_step4.py not yet run on real data (run it when the GPU is free).
+- 4 h results on test (PQ / ARI / bF1@0.5px): a_4h threshold+label 0.59/0.55/0.67, a_4h watershed fill + rescue
+  0.71/0.79/0.82, b_4h 0.52/0.67/0.63. No false cluster on the 30 negatives. Checkpoints: `runs/a_4h/best.pt`, `runs/b_4h/best.pt`.
+- Known failures: single crystal filling the whole field of view (predicted as background), sub-FWHM domains, corr_sr lacks boundary lines.
+- Gate 4 open questions: default cluster map (filled vs threshold+label), keep model B?, full-field crystal label, extra 4 h for A?
+- 40 tests pass. Report figures: `PYTHONPATH=scripts python scripts/make_report.py --step 4` (needs the GPU free).
