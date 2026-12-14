@@ -122,3 +122,13 @@ Report open questions 3-7 (ignore rule, single-molecule labels, corr_hr trends, 
   (`--run a_4h` = newest match). See `runs/README.md`.
 - `scripts/export_examples.py --n 5`: example training movies (TIF + GIF + GT + panel) per scenario ->
   `CLIM_DATA_DIR/examples/train_<date>/`.
+- 2026-12-14 Model B focus: `scripts/inspect_embedding.py` -> `reports/model_b/` (PCA->RGB, embedding edge map, scatter, stats CSV).
+  Sim val: embedding is informative (touching-domain centres median 2.9-3.7 apart, <6 % closer than bandwidth;
+  spread inside a domain 0.4-0.8 > delta_v 0.5). Mean-shift ~2x over-segments, graph (thr 1.0) merges through leaks.
+  Real movie (CellData.tif): edge map shows rings around cells but weak (~1-1.5 vs 2-3 on sim), no separate blobs
+  in embedding space -> mean-shift finds one big mode, foreground is connected -> one giant cluster.
+- B "edges" post-processing (`cluster_method: edges` in predict.py; embedding edge map = boundary map, threshold +
+  label + watershed fill + rescue). Val sweep (`scripts/sweep_b_clustering.py`, 100 samples): plateau thr 0.5-0.7.
+  Test (300, samples with domains) PQ/ARI/bF1@0.5: mean-shift 0.52/0.67/0.63, edges 0.6 ws 0.68/0.71/0.65,
+  edges 0.6 x4 ws 0.67/0.71/0.67; A ws 0.71/0.79/0.82. B now matches A on films, still behind on single molecules
+  (0.30 vs 0.61) and boundary F1. Human approved: now the default in configs/model_b.yaml and try_on_movie.py (stored run b_4h/config.yaml still says meanshift).

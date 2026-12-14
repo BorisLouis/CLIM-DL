@@ -26,7 +26,7 @@ from clim_dl.models import ClimNet
 from clim_dl.runs import run_dir
 from clim_dl.viz import _stretch, instance_rgb, plt
 
-BANDWIDTH_B = 1.25            # mean-shift bandwidth of model B (chosen on the validation set)
+B_PREDICT = dict(cluster_method="edges", bandwidth=0.6, fill=True, rescue=True)   # model B: embedding edge map, thr 0.6 (val sweep)
 
 
 def load_models(a="a_4h", b="b_4h", dev=None):
@@ -75,7 +75,7 @@ def analyse(path, models, out_dir=None, crop=None, frames=None, classical=True, 
         titles += ["A clusters (threshold + label)", "A + watershed fill", "A boundary (x4)"]
     if models["B"] is not None:
         o, dt = _run(models["B"], v, dev)
-        res["B"] = instances_from_outputs(o, bandwidth=BANDWIDTH_B)[0]
+        res["B"] = instances_from_outputs(o, **B_PREDICT)[0]
         msg.append(f"B {dt:.2f}s, {int(res['B'].max())} clusters")
         ims.append((instance_rgb(res["B"]), {})); titles.append("B clusters (camera grid)")
     fig, ax = plt.subplots(1, len(ims), figsize=(3.2 * len(ims), 3.4), squeeze=False)
