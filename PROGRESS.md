@@ -132,3 +132,10 @@ Report open questions 3-7 (ignore rule, single-molecule labels, corr_hr trends, 
   Test (300, samples with domains) PQ/ARI/bF1@0.5: mean-shift 0.52/0.67/0.63, edges 0.6 ws 0.68/0.71/0.65,
   edges 0.6 x4 ws 0.67/0.71/0.67; A ws 0.71/0.79/0.82. B now matches A on films, still behind on single molecules
   (0.30 vs 0.61) and boundary F1. Human approved: now the default in configs/model_b.yaml and try_on_movie.py (stored run b_4h/config.yaml still says meanshift).
+- Inference timing (`scripts/bench_inference.py`, RTX 4060 alone, AMP): network 256²: 0.06/0.12/0.33 s at T=50/100/1000;
+  512²: 0.32/0.60/2.56 s (4.7 GB at T=1000). Boundary/edge map only adds ~1 ms; B edges clustering <0.04 s,
+  A watershed 0.06-0.6 s. CSV: reports/model_b/bench_inference.csv.
+- Known sim limitation (2026-12-14, no retraining for now, human decision): realised film d_fwhm median 3.1 FWHM in val
+  (config log-U[0.4, 6], intended median ~1.5); none < 0.7. Cause: zoom clamp (scene size + max_domains 600).
+  Fix later: more domains per scene / periodic tiling / higher cap, then regenerate bank + val/test.
+- Full-field crystal missed because normalise() subtracts the frame-mean trend (= the crystal's own signal).

@@ -73,6 +73,11 @@ def analyse(path, models, out_dir=None, crop=None, frames=None, classical=True, 
         msg.append(f"A {dt:.2f}s, {int(res['A'].max())} / {int(res['A_ws'].max())} clusters (label / +watershed)")
         ims += [(instance_rgb(res["A"]), {}), (instance_rgb(res["A_ws"]), {}), (res["boundary"], dict(cmap="gray", vmin=0, vmax=1))]
         titles += ["A clusters (threshold + label)", "A + watershed fill", "A boundary (x4)"]
+        if "corr_sr" in o:   # super-resolved correlation head (x4, 0-1): kept in res + saved, not plotted (poor, see PROGRESS)
+            res["corr_sr"] = o["corr_sr"][0, 0].cpu().numpy()
+        # grain map: (1 - boundary) on fluctuating pixels (x4). Not a correlation; grains = bright patches, dark lines between
+        res["grain_map"] = ((1 - res["boundary"]) * (res["A_ws"] > 0)).astype(np.float32)
+        ims.append((res["grain_map"], dict(cmap="viridis", vmin=0, vmax=1))); titles.append("A grain map (1 - boundary) x fg")
     if models["B"] is not None:
         o, dt = _run(models["B"], v, dev)
         res["B"] = instances_from_outputs(o, **B_PREDICT)[0]
@@ -91,6 +96,10 @@ def analyse(path, models, out_dir=None, crop=None, frames=None, classical=True, 
                 tifffile.imwrite(out_dir / f"{name}_{f}.tif", res[k].astype(np.int32))
         if "boundary" in res:
             tifffile.imwrite(out_dir / f"{name}_boundary.tif", res["boundary"].astype(np.float32))
+        if "grain_map" in res:
+            tifffile.imwrite(out_dir / f"{name}_grain_map.tif", res["grain_map"])
+        if "corr_sr" in res:
+            tifffile.imwrite(out_dir / f"{name}_corr_sr.tif", res["corr_sr"].astype(np.float32))
     if show:
         plt.show()
     else:
