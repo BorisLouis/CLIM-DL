@@ -98,35 +98,45 @@ def run_eval(out: Path, data: Path, split: str, models: list[str], workers: int 
     ev = out / "eval" / split
     ev.mkdir(parents=True, exist_ok=True)
     log = ev / "eval.log"
-    # pass 1: decoder sweep + decoder-free boundary counts (incremental: only settings not in sweep.csv yet)
-    done = pd.read_csv(ev / "sweep.csv") if (ev / "sweep.csv").exists() else None
-    have = set() if done is None else {_key(dict(thr=r.thr, fill=r.fill, min_size=int(r.min_size)))
-                                       for r in done[["thr", "fill", "min_size"]].drop_duplicates().itertuples()}
-    todo = [s for s in SWEEP if _key(s) not in have]
-    want_pr = not (ev / "pr_counts.npz").exists()
-    if todo or want_pr:
-        tasks = _tasks(out, data, split, models, limit, lambda m: todo, False, want_pr)
+    # pass 1: decoder sweep + decoder-free boundary counts (incremental per model: only (model, setting) pairs
+    # not in sweep.csv yet; boundary PR counts only for models not in pr_counts.npz yet)
+    done = pd.read_csv(ev / "sweep.csv") if (ev / "sweep.csv").exists() else pd.DataFrame(columns=["model"])
+    have = {m: {_key(dict(thr=r.thr, fill=r.fill, min_size=int(r.min_size)))
+                for r in d[["thr", "fill", "min_size"]].drop_duplicates().itertuples()} for m, d in done.groupby("model")}
+    todo = {m: [s for s in SWEEP if _key(s) not in have.get(m, set())] for m in models}
+    pr_old = dict(np.load(ev / "pr_counts.npz")) if (ev / "pr_counts.npz").exists() else {}
+    pr_models = {k.split("|")[0] for k in pr_old}
+    sweep = done
+    for want_pr in (True, False):                   # models that also need PR counts, then the others
+        ms = [m for m in models if (m not in pr_models) == want_pr and (todo[m] or want_pr)]
+        if not ms:
+            continue
+        tasks = _tasks(out, data, split, ms, limit, lambda m: todo[m], False, want_pr)
         res = _run(tasks, workers, log)
-        new = pd.DataFrame([r for x in res for r in x["rows"]])
-        sweep = new if done is None else pd.concat([done, new], ignore_index=True)
+        sweep = pd.concat([sweep, pd.DataFrame([r for x in res for r in x["rows"]])], ignore_index=True)
         sweep.to_csv(ev / "sweep.csv", index=False)
         if want_pr:
-            pr = {f"{t[2]}|{t[3]}|{tol}": c for t, x in zip(tasks, res) for tol, c in x["pr"].items()}
-            np.savez_compressed(ev / "pr_counts.npz", **pr)
-    else:
-        sweep = done
+            pr_old.update({f"{t[2]}|{t[3]}|{tol}": c for t, x in zip(tasks, res) for tol, c in x["pr"].items()})
+            np.savez_compressed(ev / "pr_counts.npz", **pr_old)
     # best decoder setting per model (one global setting, chosen on this split: optimistic, see report)
     best = {}
     for m, d in sweep.groupby("model"):
+        if m not in models and (ev / "best_settings.json").exists():
+            continue
         sc = {k: val_score(g) for k, g in d.groupby(["thr", "fill", "min_size"])}
         b = max(sc, key=sc.get)
         best[m] = dict(thr=b[0], fill=b[1], min_size=int(b[2]))
+    if (ev / "best_settings.json").exists():
+        best = {**json.loads((ev / "best_settings.json").read_text()), **best}
     (ev / "best_settings.json").write_text(json.dumps(best, indent=1))
     # pass 2: detail (oracle foreground, shape metrics, per-molecule rows) for default + best setting
     settings_of = lambda m: [DEFAULT] + ([best[m]] if best[m] != DEFAULT else [])
     res = _run(_tasks(out, data, split, models, limit, settings_of, True), workers, log)
-    pd.DataFrame([r for x in res for r in x["rows"]]).to_csv(ev / "detail.csv", index=False)
-    pd.DataFrame([r for x in res for r in x["points"]]).to_csv(ev / "points.csv", index=False)
+    for name, key in (("detail.csv", "rows"), ("points.csv", "points")):     # replace the rows of these models only
+        new = pd.DataFrame([r for x in res for r in x[key]])
+        p = ev / name
+        old = pd.read_csv(p) if p.exists() and p.stat().st_size > 5 else pd.DataFrame(columns=["model"])
+        pd.concat([old[~old.model.isin(models)], new], ignore_index=True).to_csv(p, index=False)
     with open(log, "a") as f:
         f.write("done\n")
 

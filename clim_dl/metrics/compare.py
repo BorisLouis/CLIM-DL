@@ -210,3 +210,49 @@ def object_shape_metrics(pred: np.ndarray, gt: np.ndarray, hr: int = 4, iou_thr:
         hds.append(_hd95(ma[sl], mb[sl]) / hr)
     out["hd95"] = float(np.nanmean(hds)) if hds else np.nan
     return out
+
+
+# ---- agreement between two predictions (no ground truth, e.g. two models on an experimental movie) ---------------
+def compare_cluster_maps(ref: np.ndarray, new: np.ndarray, hr: int = 4, iou_thr: float = 0.5, frac: float = 0.25):
+    """Cluster-by-cluster agreement of two integer maps on the same grid (0 = no cluster).
+
+    Returns (summary dict, per-cluster DataFrame of `ref` clusters). A `ref` cluster is matched if one `new`
+    cluster has IoU > iou_thr with it; for matched pairs: centroid shift (native px), area of each (native px^2),
+    area ratio new / ref, IoU. The error classes of error_decomposition with `ref` playing the ground truth say
+    how `new` differs: split (ref cluster cut in pieces), merged (several ref clusters in one new cluster),
+    missed (ref cluster with no counterpart), extra (new cluster mostly outside ref clusters).
+    ARI on pixels that are a cluster in either map."""
+    import pandas as pd
+    a, b = _relabel(np.asarray(ref, int)), _relabel(np.asarray(new, int))
+    inter, a_a, a_b, _, _, _ = _contingency(b, a)
+    n_a, n_b = inter.shape
+    iou = inter / np.maximum(a_a[:, None] + a_b[None, :] - inter, 1)
+    cy_a, cx_a = _centroids(a, n_a, hr)
+    cy_b, cx_b = _centroids(b, n_b, hr)
+    rows = []
+    for i in range(n_a):
+        j = int(iou[i].argmax()) if n_b else -1
+        ok = n_b > 0 and iou[i, j] > iou_thr
+        rows.append(dict(ref_id=i + 1, cy=cy_a[i], cx=cx_a[i], area_ref=a_a[i] / hr ** 2, matched=bool(ok),
+                         new_id=j + 1 if ok else 0, iou=float(iou[i, j]) if ok else np.nan,
+                         shift=float(np.hypot(cy_b[j] - cy_a[i], cx_b[j] - cx_a[i])) if ok else np.nan,
+                         area_new=a_b[j] / hr ** 2 if ok else np.nan,
+                         area_ratio=a_b[j] / max(a_a[i], 1) if ok else np.nan))
+    df = pd.DataFrame(rows)
+    e = error_decomposition(b, a, frac=frac, iou_thr=iou_thr)
+    m = instance_metrics(b, a)
+    summ = dict(n_ref=n_a, n_new=n_b, frac_matched=e["n_matched"] / max(n_a, 1), frac_split=e["n_split"] / max(n_a, 1),
+                frac_merged=e["n_merged_gt"] / max(n_a, 1), frac_missed=e["n_missed"] / max(n_a, 1),
+                frac_extra=e["n_extra"] / max(n_b, 1), ari=m["ari"], pq=m["pq"],
+                median_shift=float(df["shift"].median()) if len(df) else np.nan,
+                median_area_ratio=float(df.area_ratio.median()) if len(df) else np.nan,
+                median_iou=float(df.iou.median()) if len(df) else np.nan)
+    return summ, df
+
+
+def _centroids(lab: np.ndarray, n: int, hr: int):
+    yy, xx = np.indices(lab.shape)
+    cnt = np.maximum(np.bincount(lab.ravel(), minlength=n + 1), 1)
+    cy = (np.bincount(lab.ravel(), (yy + 0.5).ravel(), minlength=n + 1) / cnt / hr)[1:]
+    cx = (np.bincount(lab.ravel(), (xx + 0.5).ravel(), minlength=n + 1) / cnt / hr)[1:]
+    return cy, cx

@@ -55,3 +55,12 @@ def test_object_shape_metrics_identity():
     gt = _two_grains()
     o = C.object_shape_metrics(gt, gt)
     assert o["det_f1"] == 1 and o["matched_iou"] == 1 and o["hd95"] == 0
+
+
+def test_compare_cluster_maps_identity_and_shift():
+    gt = _two_grains()
+    s, df = C.compare_cluster_maps(gt, gt)
+    assert s["frac_matched"] == 1 and s["median_shift"] == 0 and s["median_area_ratio"] == 1
+    moved = np.roll(gt, 2, axis=1)                             # 2 hi-res px = 0.5 native px
+    s, df = C.compare_cluster_maps(gt, moved)
+    assert abs(s["median_shift"] - 0.5) < 1e-6

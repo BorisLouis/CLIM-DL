@@ -32,6 +32,7 @@ DEFAULT_RUNS = {          # short name -> run folder name (the three models of t
     "convlstm_small": "2026-12-21_a_small_A100_v1",
     "convlstm_large": "2026-12-20_a_large_convs_A100_v1",
     "unet3d_medium": "2026-12-21_u3d_large_v1",
+    "convlstm_a4h_prev": r"E:/Boris_CLIM/training_data/runs/model_A/2026-11-17_a_4h",   # earlier local model (main.py)
 }
 COLAB_CODE = Path(r"E:/Boris_CLIM/colab/First round")       # holds clim_colab/ (UNet3D + loader)
 
@@ -51,7 +52,7 @@ def cmd_infer(a) -> None:
     ds = PrerenderedDataset(a.data, a.split)
     out_root = Path(a.out) / "cache" / a.split
     for name, folder in _runs(a).items():
-        run = Path(a.runs) / folder
+        run = Path(folder) if Path(folder).is_absolute() else Path(a.runs) / folder
         model = load_any(run / "best.pt", dev)
         n_par = sum(p.numel() for p in model.parameters())
         d = out_root / name
