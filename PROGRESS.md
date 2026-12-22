@@ -139,3 +139,10 @@ Report open questions 3-7 (ignore rule, single-molecule labels, corr_hr trends, 
   (config log-U[0.4, 6], intended median ~1.5); none < 0.7. Cause: zoom clamp (scene size + max_domains 600).
   Fix later: more domains per scene / periodic tiling / higher cap, then regenerate bank + val/test.
 - Full-field crystal missed because normalise() subtracts the frame-mean trend (= the crystal's own signal).
+
+## Model comparison, first Colab round (2026-12-22)
+- Task: comparable evaluation of convlstm_small / convlstm_large (convs) / unet3d_medium on the 300 val movies; read-only on checkpoints, no training.
+- Code: `clim_dl/metrics/compare.py` (new file, approved), `scripts/compareModel.py` (infer | eval | report), `scripts/compare_report.py`, `tests/test_metrics_compare.py`.
+- Outputs: `E:/Boris_CLIM/results/compare_round1/` (cache 1.5 GB, eval CSVs, report/val/REPORT.md + PNGs).
+- Validation decoder was the default (thr 0.5, no fill, min_size 4 hr px, no rescue). U-Net val.csv used n_val=48, not 300.
+- Science choices (human, 2026-12-22): SM = true pixel covered + centroid error + domain size vs GT; shaped = det F1@IoU0.5 + matched IoU + HD95; error rules = 25 % coverage rule.
