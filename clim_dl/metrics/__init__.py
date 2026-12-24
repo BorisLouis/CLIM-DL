@@ -18,6 +18,10 @@ IGNORE = 255
 
 # ---- semantic ----------------------------------------------------------------------------------
 def semantic_iou(pred: np.ndarray, gt: np.ndarray, n_classes: int = 3) -> dict:
+    """n_classes 2: the static class of the ground truth counts as background (2-class semantic head).
+    iou_fluctuating is the same for both."""
+    if n_classes == 2:
+        gt = np.where(gt == 2, 0, gt)
     valid = gt != IGNORE
     out = {}
     for c, name in zip(range(n_classes), ("background", "fluctuating", "static")):

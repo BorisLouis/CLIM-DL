@@ -1,6 +1,7 @@
 """Losses per output head and their weighted sum. All are ignore-aware.
 
-semantic  cross-entropy (ignore 255) + Dice on the fluctuating class
+semantic  cross-entropy (ignore 255) + Dice on the fluctuating class. With 2 output channels the static
+          class (2) is merged into background (0); 3 channels = background / fluctuating / static.
 boundary  class-balanced BCE with logits (optional focal term) + Dice, on valid pixels
 corr_sr   L1 + L1 on spatial gradients (keeps the boundary dips sharp)
 ntraps    Gaussian negative log-likelihood of log(1 + n) with predicted mean and log-variance
@@ -21,7 +22,9 @@ def dice_loss(prob: torch.Tensor, target: torch.Tensor, mask: torch.Tensor, eps:
 
 
 def semantic_loss(logits: torch.Tensor, target: torch.Tensor, dice_weight: float = 1.0) -> torch.Tensor:
-    """logits (B, 3, H, W); target (B, H, W) in {0, 1, 2, 255}."""
+    """logits (B, 3 or 2, H, W); target (B, H, W) in {0, 1, 2, 255}. 2 channels: static -> background."""
+    if logits.shape[1] == 2:
+        target = target.masked_fill(target == 2, 0)
     valid = target != IGNORE
     if not valid.any():
         return logits.sum() * 0

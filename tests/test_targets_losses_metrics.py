@@ -128,3 +128,26 @@ def test_watershed_recovers_instances_from_gt_boundaries(batch):
         m = M.instance_metrics(instances_from_boundary(inst > 0, b, fill=True), inst)
         assert m["ap75"] > 0.9 and m["pq"] > 0.9
     assert corrmap_watershed(np.zeros((16, 16), np.float32)).max() == 0
+
+
+def test_two_class_semantic_merges_static_into_background():
+    tgt = torch.tensor([[[0, 1, 2, IGNORE], [2, 1, 0, 0]]])                 # (1, 2, 4)
+    merged = tgt.masked_fill(tgt == 2, 0)
+    torch.manual_seed(0)
+    lg2 = torch.randn(1, 2, 2, 4)
+    # 2 channels: same as a 2-class problem on the merged target
+    ce = torch.nn.functional.cross_entropy(lg2, merged, ignore_index=IGNORE)
+    p1 = lg2.softmax(1)[:, 1]
+    v = (merged != IGNORE).float()
+    dice = 1 - (2 * (p1 * (merged == 1) * v).sum() + 1) / ((p1 * v).sum() + ((merged == 1).float() * v).sum() + 1)
+    assert torch.allclose(semantic_loss(lg2, tgt), ce + dice)
+    # 3 channels: the static class is still a class of its own (unchanged behaviour)
+    lg3 = torch.randn(1, 3, 2, 4)
+    assert torch.allclose(semantic_loss(lg3, tgt, dice_weight=0.0),
+                          torch.nn.functional.cross_entropy(lg3, tgt, ignore_index=IGNORE))
+    # metrics: iou_fluctuating identical, static counted as background with n_classes=2
+    gt = tgt[0].numpy()
+    pred = np.array([[0, 1, 0, 0], [0, 1, 0, 0]])
+    r3, r2 = M.semantic_iou(pred, gt), M.semantic_iou(pred, gt, n_classes=2)
+    assert r3["iou_fluctuating"] == r2["iou_fluctuating"] == 1.0
+    assert r2["iou_background"] == 1.0 and "iou_static" not in r2
