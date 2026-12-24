@@ -15,12 +15,12 @@ import yaml
 from clim_dl import data_dir
 from clim_dl.runs import run_dir
 from clim_dl.data.dataset import PrerenderedDataset, collate
-from clim_dl.models import ClimNet
+from clim_dl.models import load_model
 from clim_dl.train import evaluate_rows, to_device
 
 
 def evaluate(run: Path, split: str, limit: int | None = None, ckpt: str = "best.pt", dev: str = "cuda") -> pd.DataFrame:
-    model = ClimNet.load(run / ckpt, dev).eval()
+    model = load_model(run / ckpt, dev).eval()
     kw = (yaml.safe_load((run / "config.yaml").read_text()) or {}).get("predict", {})
     ds = PrerenderedDataset(data_dir(), split)
     n = len(ds) if limit is None else min(limit, len(ds))

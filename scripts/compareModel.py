@@ -38,7 +38,11 @@ COLAB_CODE = Path(r"E:/Boris_CLIM/colab/First round")       # holds clim_colab/ 
 
 
 def load_any(path: Path, dev: str):
-    """best.pt of either architecture (ClimNet or the Colab UNet3D), read-only."""
+    """best.pt of any architecture (clim_dl types: ClimNet, ClimNetMovie, PyramidNet; Colab UNet3D), read-only."""
+    from clim_dl.models import CHECKPOINT_TYPES, load_model
+    if torch.load(path, map_location="cpu", weights_only=True).get("model_type") in CHECKPOINT_TYPES:
+        return load_model(path, dev).eval()
+    sys.dont_write_bytecode = True               # never write __pycache__ into the Colab bundle
     sys.path.insert(0, str(COLAB_CODE))
     from clim_colab import load_model
     return load_model(path, dev).eval()
