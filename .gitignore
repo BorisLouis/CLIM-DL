@@ -186,3 +186,6 @@ logs/
 !tests/test_*.py
 !clim_dl/data/
 !clim_dl/data/*.py
+
+# small reference outputs for tests (< 5 MB)
+!tests/fixtures/*.pt
