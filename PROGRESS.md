@@ -146,3 +146,14 @@ Report open questions 3-7 (ignore rule, single-molecule labels, corr_hr trends, 
 - Outputs: `E:/Boris_CLIM/results/compare_round1/` (cache 1.5 GB, eval CSVs, report/val/REPORT.md + PNGs).
 - Validation decoder was the default (thr 0.5, no fill, min_size 4 hr px, no rescue). U-Net val.csv used n_val=48, not 300.
 - Science choices (human, 2026-12-22): SM = true pixel covered + centroid error + domain size vs GT; shaped = det F1@IoU0.5 + matched IoU + HD95; error rules = 25 % coverage rule.
+
+## Pyramid ConvLSTM (branch DL_pyramid, from DL_agent 7bc48ce, 2026-12-24)
+- Human decisions: separate model types, ClimNet untouched; 2-class semantic (static = background) approved;
+  zero-pad + crop for odd sizes; large preset cheaper (layers 2-1-1-1). No local training (smoke tests only).
+- New: `type: pyramid` (`models/pyramid.py`), `type: climnet_movie` (controls A/B, `models/movie.py`),
+  `models.build_model` dispatches on `type`, `models.load_model(path)`. Configs `model_a_movie_only`,
+  `model_a_large_movie_only`, `model_pyramid_small`, `model_pyramid_large` (6 h, batch 16, 3.2e5, 1e8, n_val 300, val_every 2000).
+- Backcompat: `tests/test_backcompat.py` + fixture (outputs of real checkpoints small/large_convs/u3d/a_4h recorded at 7bc48ce).
+- Params: control A 0.563 M, control B 2.854 M, pyramid small 1.048 M, large 5.696 M. FLOPs vs control A: 1.15x / 2.95x (B 6.5x).
+- Report: `reports/pyramid/REPORT.md`. Next: human runs `scripts/bench_pyramid.py` on Colab, then asks for a new notebook
+  (bundle needs scripts/bench_pyramid.py and a clim_colab.load_model that knows the new types).
