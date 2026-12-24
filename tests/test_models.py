@@ -228,7 +228,6 @@ def test_evaluate_rows_is_perfect_for_ideal_outputs():
 
 @pytest.mark.skipif("CLIM_DATA_DIR" not in __import__("os").environ, reason="needs the scene bank")
 def test_fit_writes_checkpoints_and_resumes():
-    from clim_dl import data_dir
     from clim_dl.train import fit
     cfg = dict(name="_pytest_fit", seed=0, model=dict(TINY),
                train=dict(iters=2, batch_size=1, n_val=0, max_voxels=64 * 64 * 50, amp=False, log_every=1))
@@ -239,7 +238,7 @@ def test_fit_writes_checkpoints_and_resumes():
     d = torch.load(run / "last.pt", weights_only=True)
     assert d["iters"] == 3 and len((run / "log.csv").read_text().splitlines()) == 4
     ClimNet.load(run / "best.pt")
-    __import__("shutil").rmtree(data_dir() / "runs" / "_pytest_fit")
+    __import__("shutil").rmtree(run)              # runs/<group>/<date>_<name> since 2026-12-13
 
 
 def test_rescue_keeps_an_emitter_that_the_boundary_covers_completely():
