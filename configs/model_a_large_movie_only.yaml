@@ -1,0 +1,26 @@
+# Control B (optional): the large_convs ConvLSTM (2.91 M, Colab run a_large_convs_A100_v1) fed with the MOVIE ONLY,
+# 2-class semantic. Same architecture as large_convs except the decoder input (no static maps, no stem mean/std).
+name: a_large_convs_movie
+seed: 0
+model:
+  type: climnet_movie
+  semantic_classes: 2
+  heads: [semantic, boundary, corr_sr]
+  temporal: convlstm
+  stem_channels: 32
+  t_stride: 4
+  hidden: 64
+  lstm_layers: 3
+  bidirectional: true
+  max_steps: 128
+  chunk_steps: 8
+  tbptt_chunks: null
+  decoder: convs
+  width: 96
+  corr_input: false
+  hr_scale: 4
+  semantic_scale: 4
+heads_config: configs/heads.yaml
+scenarios_config: configs/scenarios.yaml
+train: {hours: 6, iters: 20000, lr: 1.0e-3, weight_decay: 1.0e-4, warmup: 200, grad_clip: 1.0, amp: true, batch_size: 16, max_voxels: 1.0e+8, max_pixels: 3.2e+5, ema: 0.999, curriculum: 0.3, val_every: 2000, n_val: 300, log_every: 10}
+predict: {}

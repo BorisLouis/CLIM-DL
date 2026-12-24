@@ -1,0 +1,27 @@
+# Control A: the small ConvLSTM (model_a small preset, 0.58 M) fed with the MOVIE ONLY, 2-class semantic.
+# = ClimNet without static maps (log-mean, log-std) and without the mean/std-of-stem-features shortcut.
+# Compare with configs/model_pyramid_small.yaml / model_pyramid_large.yaml (same train budget).
+name: a_small_movie
+seed: 0
+model:
+  type: climnet_movie
+  semantic_classes: 2   # static grains merged with background (human, 2026-12-24)
+  heads: [semantic, boundary, corr_sr]
+  temporal: convlstm
+  stem_channels: 16
+  t_stride: 4
+  hidden: 32
+  lstm_layers: 2
+  bidirectional: true
+  max_steps: 64
+  chunk_steps: 8
+  tbptt_chunks: null
+  decoder: convs
+  width: 48
+  corr_input: false
+  hr_scale: 4
+  semantic_scale: 4
+heads_config: configs/heads.yaml
+scenarios_config: configs/scenarios.yaml
+train: {hours: 6, iters: 20000, lr: 1.0e-3, weight_decay: 1.0e-4, warmup: 200, grad_clip: 1.0, amp: true, batch_size: 16, max_voxels: 1.0e+8, max_pixels: 3.2e+5, ema: 0.999, curriculum: 0.3, val_every: 2000, n_val: 300, log_every: 10}
+predict: {}

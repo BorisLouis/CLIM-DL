@@ -1,0 +1,24 @@
+# Pyramid ConvLSTM, small preset: 3 levels (1, 1/2, 1/4), constant hidden 32, layers 2-1-1, decoder width 48.
+# Movie only, 2-class semantic. Level 1 equals control A's ConvLSTM (hidden 32, 2 layers).
+name: pyramid_small
+seed: 0
+model:
+  type: pyramid
+  semantic_classes: 2
+  heads: [semantic, boundary, corr_sr]
+  stem_channels: 16
+  t_stride: 4
+  max_steps: 64
+  levels: 3
+  hidden: [32, 32, 32]
+  layers: [2, 1, 1]
+  widths: [48, 48, 48]
+  merge_coarsest: false
+  chunk_steps: 8
+  tbptt_chunks: null
+  hr_scale: 4
+  semantic_scale: 4
+heads_config: configs/heads.yaml
+scenarios_config: configs/scenarios.yaml
+train: {hours: 6, iters: 20000, lr: 1.0e-3, weight_decay: 1.0e-4, warmup: 200, grad_clip: 1.0, amp: true, batch_size: 16, max_voxels: 1.0e+8, max_pixels: 3.2e+5, ema: 0.999, curriculum: 0.3, val_every: 2000, n_val: 300, log_every: 10}
+predict: {}
