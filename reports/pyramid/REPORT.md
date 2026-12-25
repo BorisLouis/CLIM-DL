@@ -85,6 +85,67 @@ This prints the worst batch per crop size (s/step, peak GB) and the expected it/
 then writes `bench_pyramid.csv` and `bench_pyramid_worst.csv`. Training uses the same `fit` as before:
 `scripts/train.py --config configs/model_pyramid_large.yaml` (or through `clim_colab.launch`).
 
+## Result: small pyramid, 6 h on Colab A100 (2026-12-25)
+Run `pyr_small_v1` (config `model_pyramid_small.yaml`, 6 h, batch 16, 3.2e5, 1e8, n_val 300, val_every 2000).
+Stopped at iter 13160 (6.0 h). Best = last validation. The run files stay on Drive; they are not in the repo.
+
+| Run | Score at 6 h | Best score | Hours | Classes | Inputs |
+|---|---|---|---|---|---|
+| **pyramid small** | **0.7016** | **0.7016** | 6 | 2 | movie only |
+| a_small_A100_v1 | 0.6654 | 0.6654 | 6 | 3 | movie + static |
+| a_large_convs_A100_v1 | 0.6626 | 0.6863 | 10 | 3 | movie + static |
+| u3d_large_v1 | 0.6686 | 0.6866 (n_val 48) | 10 | 3 | movie + static |
+
+All runs at their best validation, 300 val movies (u3d: 48):
+
+| Metric | pyramid small | a_small | large_convs | u3d |
+|---|---|---|---|---|
+| AP50 | 0.728 | 0.679 | 0.701 | 0.707 |
+| PQ | 0.696 | 0.661 | 0.680 | 0.692 |
+| bF1@0.5px | 0.771 | 0.741 | 0.760 | 0.759 |
+| bF1@1px | 0.927 | 0.905 | 0.913 | 0.916 |
+| ARI | 0.608 | 0.579 | 0.594 | 0.595 |
+| iou_fluct | 0.936 | 0.915 | 0.918 | 0.936 |
+| fp_area | 0.022 | 0.042 | 0.044 | 0.048 |
+
+Per scenario, 0.5·(PQ + bF1@0.5px) at best validation; Δ = pyramid minus each reference:
+
+| Scenario | pyramid | a_small | large_convs | u3d | Δ small | Δ large_convs | Δ u3d |
+|---|---|---|---|---|---|---|---|
+| film_baseline | 0.781 | 0.732 | 0.760 | 0.757 | +0.048 | +0.021 | +0.023 |
+| film_uniform | 0.788 | 0.769 | 0.797 | 0.850 | +0.019 | −0.009 | −0.062 |
+| film_sparse | 0.760 | 0.730 | 0.743 | 0.644 | +0.030 | +0.017 | +0.116 |
+| film_irregular | 0.711 | 0.667 | 0.694 | 0.631 | +0.045 | +0.017 | +0.080 |
+| single_crystal | 0.614 | 0.559 | 0.609 | 0.633 | +0.055 | +0.006 | −0.019 |
+| shaped_emitters | 0.654 | 0.594 | 0.587 | 0.661 | +0.059 | +0.067 | −0.007 |
+| single_molecule | 0.355 | 0.373 | 0.366 | 0.448 | −0.017 | −0.010 | −0.093 |
+| high_snr | 0.773 | 0.736 | 0.757 | 0.786 | +0.037 | +0.017 | −0.013 |
+| low_snr | 0.728 | 0.689 | 0.723 | 0.621 | +0.040 | +0.006 | +0.107 |
+
+(silent and noise_only are 1.000 for every run. The u3d per-scenario values come from 48 movies, 3–10 per
+scenario, so they are noisy.)
+
+Training behaviour:
+- **Speed:** 2190 it/h, against 2340 for a_small at the same budget.
+- **Peak memory:** 35.2 GB, against 19 GB for a_small. That is close to the 40 GB of an A100, so check the
+  large preset with the bench section before training it.
+- **Still learning at the end:** the score rose at every validation (0.6987 → 0.7016 over the last 1160 iters),
+  and the learning rate had reached zero. A longer run would probably gain a little more.
+
+What this does and does not show:
+- **Best model so far.** At the same 6 h budget it is +0.036 over the small ConvLSTM. It also beats large_convs
+  and the 3D U-Net at their 10 h finals.
+- **Focus scenarios:** single_crystal +0.055, low_snr +0.040, film_sparse +0.030 against a_small.
+- **Not yet the planned test.** The difference from a_small mixes three changes: the pyramid, movie-only input,
+  and the 2-class head. The success criterion (more than ~0.03 over control A, or clear focus-scenario gains
+  over control A) needs control A (`ctrlA_small_movie_v1`), which has not been run.
+- **fp_area may be partly the 2-class head.** Static grains count as background in the 2-class model, so part of
+  the fp_area drop may come from that, not from the pyramid. Control A (also 2-class) tells.
+- **single_molecule got slightly worse** (−0.017). The 3D U-Net stays clearly best there.
+- **One run per model:** the run-to-run spread is not known yet.
+
+Next on Colab: control A, then control B, then the large pyramid (bench first, for memory).
+
 ## Open questions (defaults in bold)
 1. **Static brightness still reaches the model a little, through the normalisation (kept unchanged).** The
    common-mode term subtracted from each pixel is a(x,y)·g(t), with a proportional to the pixel's mean. A bright

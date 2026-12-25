@@ -162,3 +162,7 @@ Report open questions 3-7 (ignore rule, single-molecule labels, corr_hr trends, 
   `make_notebooks.py`), `clim_colab/` (load_model for all types, first-round reference curves, `scenario_table`,
   `success_check`), `make_colab_bundle.py` -> `upload/clim_code_round2.zip` (code only; data = first-round tars on Drive).
   Checked locally on CPU (config cells, helpers, evaluate_split, 2-iteration fit); not run on Colab yet.
+- 2026-12-25 Colab result, small pyramid (6 h, A100): best 0.7016 @ 13160 (a_small 0.6654 at 6 h; large_convs 0.6863
+  and u3d 0.6866 at 10 h). Focus scenarios vs a_small: single_crystal +0.055, low_snr +0.040, film_sparse +0.030.
+  Peak 35.2 GB, 2190 it/h, still rising at the end. Not yet compared with control A (not run). Details in the report.
+  Next: control A, control B, large pyramid (bench first).
