@@ -166,3 +166,17 @@ Report open questions 3-7 (ignore rule, single-molecule labels, corr_hr trends, 
   and u3d 0.6866 at 10 h). Focus scenarios vs a_small: single_crystal +0.055, low_snr +0.040, film_sparse +0.030.
   Peak 35.2 GB, 2190 it/h, still rising at the end. Not yet compared with control A (not run). Details in the report.
   Next: control A, control B, large pyramid (bench first).
+
+## To consider if the training data is ever remade (noted 2026-12-25, not changed)
+- **Q5 merge rule vs what CLIM sees.** Sub-domains whose expected trace correlation is ≥ 0.5 (`merge_corr`, w ≥ 0.37)
+  share one instance. The classical corrMap still shows a clear line between them, so the GT has no boundary where
+  CLIM draws one (example: val_00180, single_crystal, designed corr 0.58, realised 0.48 over its 235 frames).
+  Val set: 103/300 movies have a merged instance; single_crystal 16/76 instances in 11/21 movies. Options: raise
+  `merge_corr` (e.g. 0.8) or never merge. Human chose to keep 0.5 for now.
+- **Chained merges (bug).** `_union_find` in `clim_dl/sim/scene.py` chains A–B and B–C into one instance even when
+  A and C are unrelated. In ≥ 3-domain merged instances, 57 % of domain pairs correlate < 0.5 (32 % < 0.2).
+  Fix: merge only if every pair in the instance passes the threshold.
+- **Analytic vs realised correlation.** The merge uses the analytic correlation; over the rendered frames 21 % of
+  2-domain merged pairs fall below 0.5.
+- Any change means regenerating the scene-bank instance ids and the val/test GT; scores are then not comparable
+  with earlier runs.
