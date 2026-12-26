@@ -6,7 +6,7 @@ from pathlib import Path
 os.environ.setdefault("CLIM_DATA_DIR", r"E:\Boris_CLIM\training_data")
 sys.path.insert(0, str(Path(r"E:\Boris_CLIM\CLIM-DL\scripts")))
 
-FOLDER = r"E:\Boris_CLIM\Perovskite film data\TCMH"# all .tif / .spe movies in this folder are processed
+FOLDER = r"E:\Boris_CLIM\Perovskite film data\MAPI"# all .tif / .spe movies in this folder are processed
 CROP = None                               # e.g. (0, 256, 0, 256) = rows 0-256, cols 0-256 (None = whole field)
 FRAMES = 500                             # e.g. 500 = first 500 frames only
 OUT = r"E:\Boris_CLIM\results\real_data\large_convs_A100"   # new folder: the a_4h results are not overwritten
